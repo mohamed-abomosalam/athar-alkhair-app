@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+:root {
+  --bg-alabaster: #FAF8F5;
+  --surface-white: #FFFFFF;
+  --emerald-primary: #0F4C3A;
+  --emerald-hover: #0B3A2C;
+  --gold-muted: #C5A059;
+  --crimson-sos: #B91C1C;
+  --text-primary: #1C1917;
+  --text-muted: #57534E;
+}
+
+html,
+body {
+  background-color: var(--bg-alabaster);
+  color: var(--text-primary);
+  overflow-x: hidden;
+  max-width: 100vw;
+  font-family: var(--font-cairo), "Cairo", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-amiri {
+  font-family: var(--font-amiri), "Amiri", Georgia, serif;
+}
+
+.font-cairo {
+  font-family: var(--font-cairo), "Cairo", system-ui, sans-serif;
+}
+
+/* Subtle Islamic geometric pattern for hero & dedication headers */
+.islamic-pattern-bg {
+  background-image: radial-gradient(rgba(15, 76, 58, 0.06) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Custom calm scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #FAF8F5;
+}
+::-webkit-scrollbar-thumb {
+  background: #D6D3D1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #A8A29E;
+}
