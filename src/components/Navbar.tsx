@@ -243,6 +243,18 @@ export function Navbar() {
                         <HeartHandshake className="w-4 h-4 text-[#C5A059] dark:text-[#E2C275]" strokeWidth={1.5} />
                         <span>رسالة الصدقة الجارية</span>
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerOpen(false);
+                          window.dispatchEvent(new CustomEvent("athar:open-permissions"));
+                        }}
+                        className="flex items-center gap-3 px-3.5 min-h-[44px] rounded-xl text-sm font-semibold text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#163029] cursor-pointer"
+                      >
+                        <Sparkles className="w-4 h-4 text-[#0B3B2E] dark:text-[#10B981]" strokeWidth={1.5} />
+                        <span>إدارة أذونات التطبيق</span>
+                      </button>
                     </div>
                   </div>
 

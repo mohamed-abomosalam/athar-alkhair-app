@@ -10,6 +10,7 @@ import { KhairAssistant } from "@/components/KhairAssistant";
 import { GlobalAudioProvider } from "@/components/GlobalAudioProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { NativeDeepLinkListener } from "@/components/NativeDeepLinkListener";
+import { PermissionsModal } from "@/components/PermissionsModal";
 
 export const metadata: Metadata = {
   title: "أثر الخير",
@@ -45,6 +46,7 @@ export default function RootLayout({
         <ThemeProvider>
           <GlobalAudioProvider>
             <NativeDeepLinkListener />
+            <PermissionsModal />
             <PwaInstallBanner />
             <WelcomeOnboarding />
             <Navbar />
@@ -54,7 +56,14 @@ export default function RootLayout({
             <Footer />
             <MobileBottomNav />
             <KhairAssistant />
-            <Toaster position="top-center" richColors dir="rtl" />
+            <Toaster
+              position="bottom-center"
+              duration={3000}
+              closeButton
+              richColors
+              dir="rtl"
+              offset={{ bottom: "calc(env(safe-area-inset-bottom) + 76px)" }}
+            />
           </GlobalAudioProvider>
         </ThemeProvider>
       </body>

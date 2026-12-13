@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
 import { toast } from "sonner";
 import { getSupabaseClient } from "@/lib/supabase";
 
 export function NativeDeepLinkListener() {
   const router = useRouter();
+  const pathname = usePathname();
+  const lastBackPress = useRef<number>(0);
 
+  // Deep link handler (auth-callback)
   useEffect(() => {
     if (typeof window === "undefined" || !Capacitor.isNativePlatform()) return;
 
@@ -94,11 +97,9 @@ export function NativeDeepLinkListener() {
           }
         });
 
-        cleanup = () => {
-          handle.remove();
-        };
+        cleanup = () => handle.remove();
       } catch {
-        // ignore outside native
+        // ignore
       }
     };
 
@@ -107,6 +108,41 @@ export function NativeDeepLinkListener() {
       if (cleanup) cleanup();
     };
   }, [router]);
+
+  // Global Android hardware Back Button handler
+  useEffect(() => {
+    if (typeof window === "undefined" || !Capacitor.isNativePlatform()) return;
+    let cleanup: (() => void) | undefined;
+
+    import("@capacitor/app")
+      .then(({ App }) =>
+        App.addListener("backButton", ({ canGoBack }) => {
+          if (pathname !== "/" && canGoBack) {
+            window.history.back();
+            return;
+          }
+          if (pathname !== "/") {
+            router.push("/");
+            return;
+          }
+          const now = Date.now();
+          if (now - lastBackPress.current < 2000) {
+            App.exitApp();
+          } else {
+            lastBackPress.current = now;
+            toast.info("اضغط مرة أخرى للخروج من التطبيق");
+          }
+        })
+      )
+      .then((handle) => {
+        cleanup = () => handle.remove();
+      })
+      .catch(() => undefined);
+
+    return () => {
+      if (cleanup) cleanup();
+    };
+  }, [pathname, router]);
 
   return null;
 }

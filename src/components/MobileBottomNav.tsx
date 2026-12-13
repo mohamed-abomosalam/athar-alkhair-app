@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Capacitor } from "@capacitor/core";
 import { Home, Droplet, Clock, BookOpen, Sparkles } from "lucide-react";
 
 const BOTTOM_ITEMS = [
@@ -11,6 +12,13 @@ const BOTTOM_ITEMS = [
   { href: "/quran", label: "القرآن", icon: BookOpen },
   { href: "/adhkar", label: "الأذكار", icon: Sparkles },
 ];
+
+function triggerNavHaptic() {
+  if (!Capacitor.isNativePlatform()) return;
+  import("@capacitor/haptics")
+    .then(({ Haptics, ImpactStyle }) => Haptics.impact({ style: ImpactStyle.Light }))
+    .catch(() => undefined);
+}
 
 export function MobileBottomNav() {
   const pathname = usePathname();
@@ -28,6 +36,7 @@ export function MobileBottomNav() {
             <Link
               key={item.href}
               href={item.href}
+              onClick={triggerNavHaptic}
               className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
                 active
                   ? "text-[#0B3B2E] dark:text-[#10B981] bg-[#0B3B2E]/10 dark:bg-[#10B981]/15"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import {
   Clock,
   Compass,
@@ -255,7 +256,21 @@ export default function PrayerPage() {
     return () => clearInterval(timer);
   }, [timings]);
 
-  const handleDetectGps = () => {
+  const handleDetectGps = async () => {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const { Geolocation } = await import("@capacitor/geolocation");
+        await Geolocation.requestPermissions();
+        const pos = await Geolocation.getCurrentPosition();
+        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        toast.success("تم تحديد موقعك بدقة لحساب المواقيت والقبلة.");
+        return;
+      } catch {
+        toast.error("تعذر الوصول للموقع. يمكنك اختيار محافظتك من القائمة.");
+        return;
+      }
+    }
+
     if (!navigator.geolocation) {
       toast.error("متصفحك لا يدعم تحديد الموقع.");
       return;
@@ -295,6 +310,28 @@ export default function PrayerPage() {
     }
   };
 
+  const ensureAdhanChannel = async () => {
+    if (!Capacitor.isNativePlatform()) return;
+    try {
+      const { LocalNotifications } = await import("@capacitor/local-notifications");
+      await LocalNotifications.createChannel({
+        id: "adhan_channel_v1",
+        name: "تنبيهات الأذان ومواقيت الصلاة",
+        description: "صوت الأذان الحقيقي وتنبيهات الصلوات الخمس",
+        importance: 5,
+        sound: "adhan.mp3",
+        vibration: true,
+        visibility: 1,
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    ensureAdhanChannel();
+  }, []);
+
   const scheduleAdhanNotifications = async () => {
     if (!timings) return;
 
@@ -305,6 +342,8 @@ export default function PrayerPage() {
     try {
       const { LocalNotifications } = await import("@capacitor/local-notifications");
       await LocalNotifications.requestPermissions();
+      await ensureAdhanChannel();
+
       const notifications = PRAYER_NAMES.filter((p) => p.isAdhan && adhanEnabled[p.key]).map(
         (p, idx) => {
           const [hh, mm] = timings[p.key].split(" ")[0].split(":").map(Number);
@@ -312,20 +351,55 @@ export default function PrayerPage() {
           at.setHours(hh, mm, 0, 0);
           if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1);
           return {
-            id: idx + 1,
+            id: idx + 10,
             title: `حان الآن موعد صلاة ${p.label}`,
             body: `توقيت ${selectedGov.name} — أثر الخير`,
-            schedule: { at, repeats: true, every: "day" as const },
+            channelId: "adhan_channel_v1",
+            sound: "adhan.mp3",
+            schedule: { at, allowWhileIdle: true, repeats: true, every: "day" as const },
           };
         }
       );
       if (notifications.length > 0) {
         await LocalNotifications.schedule({ notifications });
       }
-      toast.success("تمت جدولة تنبيهات الأذان بنجاح!");
+      toast.success("تمت جدولة تنبيهات الأذان بالخلفية بنجاح!");
     } catch {
       toast.success("تم حفظ تفضيلات تنبيهات الأذان.");
     }
+  };
+
+  const handleTestAdhanIn5Seconds = async () => {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const { LocalNotifications } = await import("@capacitor/local-notifications");
+        await LocalNotifications.requestPermissions();
+        await ensureAdhanChannel();
+        const at = new Date(Date.now() + 5000);
+        await LocalNotifications.schedule({
+          notifications: [
+            {
+              id: 999,
+              title: "تجربة صوت الأذان — أثر الخير",
+              body: "الله أكبر الله أكبر — إشعار تجريبي لصوت الأذان",
+              channelId: "adhan_channel_v1",
+              sound: "adhan.mp3",
+              schedule: { at, allowWhileIdle: true },
+            },
+          ],
+        });
+        toast.success("سيصلك إشعار الأذان التجريبي خلال 5 ثوانٍ!");
+        return;
+      } catch {
+        toast.error("يرجى منح إذن الإشعارات أولاً.");
+        return;
+      }
+    }
+
+    toast.info("سيتم تشغيل صوت الأذان التجريبي خلال 5 ثوانٍ...");
+    setTimeout(() => {
+      togglePreviewAdhan();
+    }, 5000);
   };
 
   const qiblaBearing = computeQiblaBearing(coords.lat, coords.lng);
@@ -491,23 +565,34 @@ export default function PrayerPage() {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={togglePreviewAdhan}
-          className="inline-flex items-center gap-2 rounded-xl border border-stone-300 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] text-xs sm:text-sm font-semibold px-4 min-h-[44px] cursor-pointer"
-        >
-          {previewPlaying ? (
-            <>
-              <Square className="w-4 h-4 text-[#B91C1C]" strokeWidth={1.5} />
-              <span>إيقاف المعاينة</span>
-            </>
-          ) : (
-            <>
-              <Play className="w-4 h-4 text-[#0B3B2E] dark:text-[#10B981]" strokeWidth={1.5} />
-              <span>معاينة صوت الأذان المدمج</span>
-            </>
-          )}
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={togglePreviewAdhan}
+            className="inline-flex items-center gap-2 rounded-xl border border-stone-300 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] text-xs sm:text-sm font-semibold px-4 min-h-[44px] cursor-pointer"
+          >
+            {previewPlaying ? (
+              <>
+                <Square className="w-4 h-4 text-[#B91C1C]" strokeWidth={1.5} />
+                <span>إيقاف المعاينة</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-4 h-4 text-[#0B3B2E] dark:text-[#10B981]" strokeWidth={1.5} />
+                <span>معاينة صوت الأذان المدمج</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleTestAdhanIn5Seconds}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#C5A059] hover:bg-[#b58f48] text-[#1A1F1C] text-xs sm:text-sm font-bold px-4 min-h-[44px] cursor-pointer"
+          >
+            <Bell className="w-4 h-4" strokeWidth={1.5} />
+            <span>تجربة صوت الأذان الآن (إشعار تجريبي بعد 5 ثوانٍ)</span>
+          </button>
+        </div>
       </div>
     </div>
   );

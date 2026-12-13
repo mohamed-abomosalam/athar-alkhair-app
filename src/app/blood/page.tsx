@@ -45,6 +45,7 @@ import {
 } from "@/lib/egypt-data";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import { BrandLogo } from "@/components/BrandLogo";
+import { CertificateGenerator } from "@/components/CertificateGenerator";
 
 const PRECHECK_QUESTIONS = [
   "هل عمرك بين 18 و 60 عاماً؟",
@@ -462,11 +463,11 @@ export default function BloodBankPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F4C3A]">
-            بنك الدم الخيري — جمهورية مصر العربية
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
+            بنك الدم الخيري
           </h1>
-          <p className="text-sm text-stone-600 mt-1">
-            تواصل مباشر مع المتبرعين المتاحين في جميع المحافظات الـ 27 والمراكز والقرى
+          <p className="text-sm text-stone-600 dark:text-stone-300 mt-1">
+            تواصل مباشر مع المتبرعين المتاحين في جميع المحافظات والمناطق
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -627,7 +628,7 @@ export default function BloodBankPage() {
                   <div className="flex items-center gap-2">
                     <BrandLogo size={28} />
                     <span className="text-xs font-bold text-[#B91C1C] bg-[#B91C1C]/10 px-2.5 py-1 rounded-full">
-                      استغاثة دم عاجلة — مصر
+                      استغاثة دم عاجلة
                     </span>
                   </div>
                   <span
@@ -1108,6 +1109,12 @@ export default function BloodBankPage() {
             <Download className="w-4 h-4" strokeWidth={1.5} />
             <span>تحميل شارة &quot;بطل أثر الخير&quot;</span>
           </button>
+
+          <CertificateGenerator
+            type="blood"
+            recipientName={fullName}
+            bloodType={bloodType}
+          />
         </div>
       </section>
 

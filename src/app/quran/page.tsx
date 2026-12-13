@@ -28,6 +28,7 @@ import { QURAN_RECITERS, formatSurahMp3Url } from "@/lib/islamic-data";
 import { getSupabaseClient } from "@/lib/supabase";
 import { offlineDb, type OfflineAudioRecord } from "@/lib/offline-db";
 import { useGlobalAudio } from "@/components/GlobalAudioProvider";
+import { CertificateGenerator } from "@/components/CertificateGenerator";
 
 interface CompactAyah {
   n: number;
@@ -996,6 +997,14 @@ export default function QuranPage() {
               onChange={(e) => setReaderName(e.target.value)}
               placeholder="اكتب اسمك (اختياري)"
               className="rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] px-3.5 py-2 text-sm sm:w-56"
+            />
+          </div>
+
+          <div className="max-w-sm">
+            <CertificateGenerator
+              type="khatmah"
+              recipientName={readerName}
+              khatmaNumber={1}
             />
           </div>
 
