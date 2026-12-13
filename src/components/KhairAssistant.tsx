@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { AnimatePresence, motion } from "framer-motion";
 import { MessageSquareHeart, Send, X, ThumbsUp, ThumbsDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -18,6 +19,13 @@ const SUGGESTED_QUESTIONS = [
   "ما هي الفصائل المتوافقة مع O+؟",
   "كيف أشارك في الختمة الجماعية؟",
 ];
+
+function getAssistantEndpoint(): string {
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+    return "https://athar-alkhair-app.vercel.app/api/assistant";
+  }
+  return "/api/assistant";
+}
 
 export function KhairAssistant() {
   const [open, setOpen] = useState(false);
@@ -46,7 +54,7 @@ export function KhairAssistant() {
     setLoading(true);
 
     try {
-      const res = await fetch("/api/assistant", {
+      const res = await fetch(getAssistantEndpoint(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "chat", message: content }),
@@ -87,7 +95,7 @@ export function KhairAssistant() {
     toast.success("شكراً لتقييمك — يساعدنا هذا على تحسين المساعد باستمرار");
 
     if (logId) {
-      await fetch("/api/assistant", {
+      await fetch(getAssistantEndpoint(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "rate", logId, rating }),

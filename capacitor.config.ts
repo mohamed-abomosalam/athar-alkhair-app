@@ -8,7 +8,15 @@ const config: CapacitorConfig = {
     androidScheme: "https",
     cleartext: false,
   },
+  android: {
+    backgroundColor: "#0B3B2E",
+  },
   plugins: {
+    SplashScreen: {
+      backgroundColor: "#0B3B2E",
+      launchShowDuration: 1500,
+      showSpinner: false,
+    },
     LocalNotifications: {
       smallIcon: "ic_stat_icon_config_sample",
       iconColor: "#0F4C3A",
