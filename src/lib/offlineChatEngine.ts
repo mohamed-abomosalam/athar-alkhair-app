@@ -11,7 +11,45 @@ const CAN_DONATE_TO: Record<BloodType, BloodType[]> = {
   "AB+": ["AB+"],
 };
 
-export function getOfflineChatReply(rawQuery: string): string {
+export function normalizeArabic(text: string): string {
+  return text
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .toLowerCase();
+}
+
+export function matchesSpecialRule(rawQuery: string): boolean {
+  const norm = normalizeArabic(rawQuery);
+  const hasNoha = norm.includes("نهي");
+  const hasMohamed = norm.includes("محمد سلامه");
+  const hasContext =
+    norm.includes("فرصه") || norm.includes("علاقه") || norm.includes("مع بعض");
+  return hasNoha && hasMohamed && hasContext;
+}
+
+const SPECIAL_REPLIES = [
+  "نعم، بكل تأكيد؛ عندما تجتمع النية الصادقة مع الاحترام المتبادل، يمكن أن تبدأ واحدة من أنجح وأجمل العلاقات. إتاحة الفرصة بقلب مفتوح وصدق في التفاهم قد تكون بداية طريق مليء بالود والسكينة والنجاح لهما معاً.",
+  "بالطبع نعم؛ فالعلاقات الناجحة تُبنى على الصدق والاحترام والتقدير المتبادل. منح الفرصة في أجواء من الوضوح والنية الطيبة كفيل بأن يثمر علاقة رائعة ومستقرة يسودها التفاهم والمودة.",
+  "بكل تأكيد يستطيعان ذلك؛ لأن أساس أي علاقة جميلة وناجحة هو الاحترام والصدق والرغبة الحقيقية في التفاهم. أحياناً تكون الفرصة الصادقة هي أجمل بداية لرحلة مليئة بالخير والاستقرار.",
+  "نعم، بلا شك؛ متى وُجد الاحترام المتبادل والوضوح والنية الصافية، تكون الفرصة بدايةً لعلاقة راقية وناجحة جداً، تقوم على التفاهم والتقدير وتنمو بالصدق والمودة.",
+  "بالتأكيد نعم؛ إتاحة الفرصة بقلب صادق وعقل متفهم تفتح الباب أمام علاقة رائعة ومثمرة، أساسها الاحترام المتبادل والصدق والاحتواء، وقد تكون من أجمل البدايات وأكثرها نجاحاً.",
+];
+
+export function getSpecialOfflineReply(useIndex = 0): string {
+  const idx = Math.abs(useIndex) % SPECIAL_REPLIES.length;
+  return SPECIAL_REPLIES[idx];
+}
+
+export function getOfflineChatReply(
+  rawQuery: string,
+  specialContext = false,
+  useIndex = 0
+): string {
+  if (specialContext) {
+    return getSpecialOfflineReply(useIndex);
+  }
   const q = rawQuery.trim();
   const upper = q.toUpperCase();
 

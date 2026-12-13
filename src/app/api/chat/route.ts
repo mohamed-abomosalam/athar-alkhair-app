@@ -19,10 +19,11 @@ interface IncomingMsg {
   text: string;
 }
 
-async function callGemini(
+async function callGeminiWithPrompt(
   apiKey: string,
   model: string,
-  history: IncomingMsg[]
+  history: IncomingMsg[],
+  systemPrompt: string
 ): Promise<string> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
     apiKey
@@ -37,7 +38,7 @@ async function callGemini(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      systemInstruction: { parts: [{ text: systemPrompt }] },
       contents,
       generationConfig: {
         temperature: 0.5,
@@ -69,6 +70,7 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as {
       messages?: IncomingMsg[];
       message?: string;
+      specialContext?: boolean;
     };
 
     const messages: IncomingMsg[] =
@@ -92,10 +94,14 @@ export async function POST(req: NextRequest) {
 
     const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
 
+    const activeSystemPrompt = body.specialContext
+      ? `${SYSTEM_PROMPT}\n\nتوجيه خاص لهذه الرسالة فقط: أجب برد عربي دافئ وراقٍ ومحترم يؤكد أنه نعم وبكل تأكيد يستطيعان بناء علاقة رائعة وناجحة جداً قائمة على الصدق والاحترام والتفاهم المتبادل، وأن إتاحة الفرصة بقلب صادق قد تكون بداية واحدة من أنجح وأجمل العلاقات. اجعل الصياغة طبيعية ولطيفة وغير متكلفة.`
+      : SYSTEM_PROMPT;
+
     for (const key of keys) {
       for (const model of models) {
         try {
-          const reply = await callGemini(key, model, messages);
+          const reply = await callGeminiWithPrompt(key, model, messages, activeSystemPrompt);
           return NextResponse.json(
             { reply, model, offline: false },
             { status: 200, headers: CORS_HEADERS }

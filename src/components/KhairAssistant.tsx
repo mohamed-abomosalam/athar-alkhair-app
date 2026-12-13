@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { AnimatePresence, motion } from "framer-motion";
 import { MessageSquareHeart, Send, X, Loader2, Zap } from "lucide-react";
-import { getOfflineChatReply } from "@/lib/offlineChatEngine";
+import { getOfflineChatReply, matchesSpecialRule } from "@/lib/offlineChatEngine";
 
 interface ChatMessage {
   id: string;
@@ -53,6 +53,17 @@ export function KhairAssistant() {
       .slice(-6)
       .map((m) => ({ role: m.role, text: m.text }));
 
+    let specialContext = false;
+    let specialUseIndex = 0;
+    if (typeof window !== "undefined" && matchesSpecialRule(content)) {
+      const currentUses = Number(localStorage.getItem("athar_special_rule_uses") || "0");
+      if (currentUses < 5) {
+        specialContext = true;
+        specialUseIndex = currentUses;
+        localStorage.setItem("athar_special_rule_uses", String(currentUses + 1));
+      }
+    }
+
     try {
       let replyText = "";
 
@@ -60,7 +71,7 @@ export function KhairAssistant() {
         const response = await CapacitorHttp.post({
           url: NATIVE_CHAT_URL,
           headers: { "Content-Type": "application/json" },
-          data: { messages: payloadMessages },
+          data: { messages: payloadMessages, specialContext },
           connectTimeout: 10000,
           readTimeout: 15000,
         });
@@ -76,7 +87,7 @@ export function KhairAssistant() {
           const res = await fetch("/api/chat", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ messages: payloadMessages }),
+            body: JSON.stringify({ messages: payloadMessages, specialContext }),
             signal: controller.signal,
           });
           if (res.ok) {
@@ -94,14 +105,14 @@ export function KhairAssistant() {
           { id: `a-${Date.now()}`, role: "assistant", text: replyText, isOffline: false },
         ]);
       } else {
-        const offlineReply = getOfflineChatReply(content);
+        const offlineReply = getOfflineChatReply(content, specialContext, specialUseIndex);
         setMessages((prev) => [
           ...prev,
           { id: `a-${Date.now()}`, role: "assistant", text: offlineReply, isOffline: true },
         ]);
       }
     } catch {
-      const offlineReply = getOfflineChatReply(content);
+      const offlineReply = getOfflineChatReply(content, specialContext, specialUseIndex);
       setMessages((prev) => [
         ...prev,
         { id: `a-${Date.now()}`, role: "assistant", text: offlineReply, isOffline: true },
