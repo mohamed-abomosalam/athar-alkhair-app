@@ -92,7 +92,7 @@ export default function HomePage() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
-        className="rounded-3xl bg-white border border-stone-200 islamic-pattern-bg p-6 sm:p-10 shadow-sm"
+        className="rounded-3xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] islamic-pattern-bg p-6 sm:p-10 shadow-sm"
       >
         <div className="flex flex-col lg:flex-row items-center justify-between gap-8">
           <div className="space-y-4 max-w-2xl text-center lg:text-right">
@@ -101,11 +101,11 @@ export default function HomePage() {
               <span>مخصص لجمهورية مصر العربية • مجاني 100% وخالٍ من الإعلانات</span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#0F4C3A] leading-tight">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#0B3B2E] dark:text-[#10B981] leading-tight">
               أثر الخير — شريان حياة وصدقة جارية
             </h1>
 
-            <p className="text-sm sm:text-base text-stone-600 leading-relaxed">
+            <p className="text-sm sm:text-base text-stone-600 dark:text-stone-300 leading-relaxed">
               منصة مصرية خيرية تجمع بين شبكة التبرع بالدم في الـ 27 محافظة ومراكزها وقراها،
               ومواقيت الصلاة والأذان، والمصحف الشريف، والختمة الجماعية، والأذكار اليومية.
             </p>
@@ -128,9 +128,9 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="flex flex-col items-center gap-3 shrink-0 bg-[#FAF8F5] border border-[#C5A059]/40 rounded-2xl p-5 sm:p-6 max-w-sm w-full text-center">
+          <div className="flex flex-col items-center gap-3 shrink-0 bg-[#FAF8F5] dark:bg-[#071310] border border-[#C5A059]/40 dark:border-[#1E3A32] rounded-2xl p-5 sm:p-6 max-w-sm w-full text-center">
             <BrandLogo size={72} className="shadow-sm border-[#C5A059]/50" />
-            <p className="font-amiri text-lg text-[#0F4C3A] leading-relaxed">
+            <p className="font-amiri text-lg text-[#0B3B2E] dark:text-[#E2C275] leading-relaxed">
               {SADAQAH_DEDICATION_TEXT}
             </p>
             <button
@@ -147,8 +147,8 @@ export default function HomePage() {
       {/* Core Modules Grid */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl sm:text-2xl font-bold text-stone-900">أقسام المنصة</h2>
-          <span className="text-xs text-stone-500">خدمة خيرية متكاملة لمصر</span>
+          <h2 className="text-xl sm:text-2xl font-bold text-stone-900 dark:text-[#F1F5F3]">أقسام المنصة</h2>
+          <span className="text-xs text-stone-500 dark:text-stone-400">خدمة خيرية متكاملة لمصر</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -163,25 +163,25 @@ export default function HomePage() {
               >
                 <Link
                   href={mod.href}
-                  className="group block h-full rounded-2xl bg-white border border-stone-200 hover:border-[#0F4C3A]/40 p-5 transition-all hover:shadow-md"
+                  className="group block h-full rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] hover:border-[#0B3B2E]/40 dark:hover:border-[#10B981]/50 p-5 transition-all hover:shadow-md"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className={`p-2.5 rounded-xl ${mod.accent}`}>
                       <Icon className="w-5 h-5" strokeWidth={1.5} />
                     </div>
-                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FAF8F5] border border-stone-200 text-stone-600">
+                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FAF8F5] dark:bg-[#071310] border border-stone-200 dark:border-[#1E3A32] text-stone-600 dark:text-stone-300">
                       {mod.badge}
                     </span>
                   </div>
 
-                  <h3 className="mt-4 text-lg font-bold text-stone-900 group-hover:text-[#0F4C3A] transition-colors">
+                  <h3 className="mt-4 text-lg font-bold text-stone-900 dark:text-[#F1F5F3] group-hover:text-[#0B3B2E] dark:group-hover:text-[#10B981] transition-colors">
                     {mod.title}
                   </h3>
-                  <p className="mt-1.5 text-xs sm:text-sm text-stone-600 leading-relaxed">
+                  <p className="mt-1.5 text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
                     {mod.description}
                   </p>
 
-                  <div className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#0F4C3A]">
+                  <div className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#0B3B2E] dark:text-[#10B981]">
                     <span>فتح القسم</span>
                     <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-1" strokeWidth={1.5} />
                   </div>

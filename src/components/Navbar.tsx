@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
+import { Capacitor } from "@capacitor/core";
 import {
   Menu,
   X,
@@ -16,21 +17,25 @@ import {
   Radio,
   Info,
   HeartHandshake,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
+import { useTheme } from "./ThemeProvider";
 
 const NAV_ITEMS = [
   { href: "/", label: "الرئيسية", icon: Home },
-  { href: "/blood", label: "بنك الدم", icon: Droplet },
-  { href: "/prayer", label: "الصلاة", icon: Clock },
-  { href: "/quran", label: "القرآن", icon: BookOpen },
-  { href: "/adhkar", label: "الأذكار", icon: Sparkles },
-  { href: "/radio", label: "الإذاعة", icon: Radio },
+  { href: "/blood", label: "بنك الدم المصري", icon: Droplet },
+  { href: "/prayer", label: "مواقيت الصلاة والقبلة", icon: Clock },
+  { href: "/quran", label: "المصحف الشريف", icon: BookOpen },
+  { href: "/adhkar", label: "الأذكار والسبحة", icon: Sparkles },
+  { href: "/radio", label: "إذاعة القرآن الكريم", icon: Radio },
   { href: "/about", label: "عن التطبيق", icon: Info },
 ];
 
 export function Navbar() {
   const pathname = usePathname();
+  const { theme, toggleTheme } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -38,38 +43,61 @@ export function Navbar() {
     setMounted(true);
   }, []);
 
+  // Auto-close drawer on route change
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [pathname]);
+
+  // Lock body scroll when drawer open
   useEffect(() => {
     if (!mounted) return;
-    if (drawerOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
+    document.body.style.overflow = drawerOpen ? "hidden" : "";
     return () => {
       document.body.style.overflow = "";
     };
   }, [drawerOpen, mounted]);
+
+  // Close drawer on Android hardware back button
+  useEffect(() => {
+    if (!drawerOpen || !Capacitor.isNativePlatform()) return;
+    let removeListener: (() => void) | undefined;
+
+    import("@capacitor/app")
+      .then(({ App }) =>
+        App.addListener("backButton", () => {
+          setDrawerOpen(false);
+        })
+      )
+      .then((handle) => {
+        removeListener = () => handle.remove();
+      })
+      .catch(() => undefined);
+
+    return () => {
+      if (removeListener) removeListener();
+    };
+  }, [drawerOpen]);
 
   const openWelcome = () => {
     window.dispatchEvent(new CustomEvent("athar:open-onboarding"));
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-[#FAF8F5]/95 backdrop-blur-md border-b border-stone-200">
-      <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 safe-top bg-[#FAF8F5]/95 dark:bg-[#071310]/95 backdrop-blur-md border-b border-stone-200 dark:border-[#1E3A32] transition-colors">
+      <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
         <Link href="/" className="flex items-center gap-2.5 shrink-0">
           <BrandLogo size={38} />
           <div>
-            <span className="block text-base sm:text-lg font-bold text-[#0F4C3A] leading-tight">
+            <span className="block text-base sm:text-lg font-bold text-[#0B3B2E] dark:text-[#10B981] leading-tight">
               أثر الخير
             </span>
-            <span className="block text-[11px] text-stone-500 leading-tight">
+            <span className="block text-[11px] text-stone-500 dark:text-stone-400 leading-tight">
               صدقة جارية — مصر
             </span>
           </div>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-1">
+        <nav className="hidden lg:flex items-center gap-1">
           {NAV_ITEMS.map((item) => {
             const active = pathname === item.href;
             const Icon = item.icon;
@@ -77,10 +105,10 @@ export function Navbar() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs xl:text-sm font-semibold transition-colors ${
                   active
-                    ? "bg-[#0F4C3A] text-white"
-                    : "text-stone-700 hover:bg-stone-200/60 hover:text-[#0F4C3A]"
+                    ? "bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310]"
+                    : "text-stone-700 dark:text-stone-200 hover:bg-stone-200/60 dark:hover:bg-[#0F211C]"
                 }`}
               >
                 <Icon className="w-4 h-4" strokeWidth={1.5} />
@@ -93,17 +121,20 @@ export function Navbar() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={openWelcome}
-            title="رسالة التطبيق والصدقة الجارية"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[#C5A059]/60 bg-white hover:bg-stone-100 text-[#0F4C3A] text-xs font-bold px-3 py-2 transition-colors cursor-pointer"
+            onClick={toggleTheme}
+            aria-label={theme === "dark" ? "تفعيل المظهر الفاتح" : "تفعيل المظهر الداكن"}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-white dark:bg-[#0F211C] text-[#0B3B2E] dark:text-[#E2C275] hover:bg-stone-100 dark:hover:bg-[#163029] transition-colors cursor-pointer"
           >
-            <HeartHandshake className="w-4 h-4 text-[#C5A059]" strokeWidth={1.5} />
-            <span>رسالة الخير</span>
+            {theme === "dark" ? (
+              <Sun className="w-5 h-5" strokeWidth={1.5} />
+            ) : (
+              <Moon className="w-5 h-5" strokeWidth={1.5} />
+            )}
           </button>
 
           <Link
             href="/blood"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white text-xs sm:text-sm font-bold px-3.5 py-2 transition-colors"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white text-xs sm:text-sm font-bold px-3.5 min-h-[44px] transition-colors"
           >
             <Droplet className="w-4 h-4" strokeWidth={1.5} />
             <span>استغاثة دم</span>
@@ -113,7 +144,7 @@ export function Navbar() {
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="فتح القائمة"
-            className="md:hidden p-2 rounded-xl border border-stone-200 bg-white text-stone-700 hover:bg-stone-100 cursor-pointer"
+            className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-white dark:bg-[#0F211C] text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#163029] cursor-pointer"
           >
             <Menu className="w-5 h-5" strokeWidth={1.5} />
           </button>
@@ -128,7 +159,7 @@ export function Navbar() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm md:hidden"
+                className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm lg:hidden"
                 onClick={() => setDrawerOpen(false)}
               >
                 <motion.aside
@@ -137,22 +168,45 @@ export function Navbar() {
                   exit={{ x: "100%" }}
                   transition={{ type: "spring", stiffness: 320, damping: 32 }}
                   onClick={(e) => e.stopPropagation()}
-                  className="fixed top-0 right-0 h-full w-72 bg-white shadow-2xl z-[101] border-l border-stone-200 p-5 flex flex-col justify-between overflow-y-auto"
+                  className="fixed top-0 right-0 h-full w-80 max-w-[85vw] bg-white dark:bg-[#0F211C] shadow-2xl z-[101] border-l border-stone-200 dark:border-[#1E3A32] p-5 safe-top safe-bottom flex flex-col justify-between overflow-y-auto"
                 >
                   <div>
-                    <div className="flex items-center justify-between pb-4 border-b border-stone-200">
+                    <div className="flex items-center justify-between pb-4 border-b border-stone-200 dark:border-[#1E3A32]">
                       <div className="flex items-center gap-2.5">
-                        <BrandLogo size={36} />
-                        <span className="font-bold text-[#0F4C3A]">أثر الخير</span>
+                        <BrandLogo size={38} />
+                        <div>
+                          <span className="block font-bold text-[#0B3B2E] dark:text-[#10B981]">
+                            أثر الخير
+                          </span>
+                          <span className="block text-[11px] text-stone-500 dark:text-stone-400">
+                            مصر فقط
+                          </span>
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setDrawerOpen(false)}
-                        aria-label="إغلاق القائمة"
-                        className="p-1.5 rounded-lg hover:bg-stone-100 cursor-pointer"
-                      >
-                        <X className="w-5 h-5" strokeWidth={1.5} />
-                      </button>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={toggleTheme}
+                          aria-label="تبديل المظهر"
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#FAF8F5] dark:bg-[#071310] border border-stone-200 dark:border-[#1E3A32] text-[#0B3B2E] dark:text-[#E2C275] cursor-pointer"
+                        >
+                          {theme === "dark" ? (
+                            <Sun className="w-4 h-4" strokeWidth={1.5} />
+                          ) : (
+                            <Moon className="w-4 h-4" strokeWidth={1.5} />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setDrawerOpen(false)}
+                          aria-label="إغلاق القائمة"
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-stone-100 dark:hover:bg-[#163029] text-stone-700 dark:text-stone-200 cursor-pointer"
+                        >
+                          <X className="w-5 h-5" strokeWidth={1.5} />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="mt-4 flex flex-col gap-1.5">
@@ -164,10 +218,10 @@ export function Navbar() {
                             key={item.href}
                             href={item.href}
                             onClick={() => setDrawerOpen(false)}
-                            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                            className={`flex items-center gap-3 px-3.5 min-h-[44px] rounded-xl text-sm font-semibold transition-colors ${
                               active
-                                ? "bg-[#0F4C3A] text-white"
-                                : "text-stone-700 hover:bg-stone-100"
+                                ? "bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310]"
+                                : "text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-[#163029]"
                             }`}
                           >
                             <Icon className="w-4 h-4" strokeWidth={1.5} />
@@ -182,16 +236,21 @@ export function Navbar() {
                           setDrawerOpen(false);
                           openWelcome();
                         }}
-                        className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-[#0F4C3A] bg-[#FAF8F5] border border-[#C5A059]/40 mt-2 cursor-pointer"
+                        className="flex items-center gap-3 px-3.5 min-h-[44px] rounded-xl text-sm font-semibold text-[#0B3B2E] dark:text-[#E2C275] bg-[#FAF8F5] dark:bg-[#071310] border border-[#C5A059]/40 mt-2 cursor-pointer"
                       >
-                        <HeartHandshake className="w-4 h-4 text-[#C5A059]" strokeWidth={1.5} />
-                        <span>رسالة التطبيق والصدقة</span>
+                        <HeartHandshake className="w-4 h-4 text-[#C5A059] dark:text-[#E2C275]" strokeWidth={1.5} />
+                        <span>رسالة الصدقة الجارية</span>
                       </button>
                     </div>
                   </div>
 
-                  <div className="rounded-xl bg-[#FAF8F5] border border-stone-200 p-3 text-center text-xs text-stone-600 mt-4">
-                    تطبيق مجاني 100% وخالٍ من الإعلانات للأبد — لوجه الله تعالى
+                  <div className="rounded-xl bg-[#FAF8F5] dark:bg-[#071310] border border-stone-200 dark:border-[#1E3A32] p-3.5 text-center space-y-1 mt-6">
+                    <p className="text-[11px] font-bold text-[#0B3B2E] dark:text-[#10B981]">
+                      الإصدار V3.0
+                    </p>
+                    <p className="text-xs text-stone-600 dark:text-stone-300">
+                      صدقة جارية مجانية 100% وخالية من الإعلانات
+                    </p>
                   </div>
                 </motion.aside>
               </motion.div>

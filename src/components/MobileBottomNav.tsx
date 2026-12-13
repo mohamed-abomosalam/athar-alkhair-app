@@ -18,7 +18,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="التنقل السريع"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 px-1 py-1.5"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 safe-bottom bg-white/95 dark:bg-[#0F211C]/95 backdrop-blur-md border-t border-stone-200 dark:border-[#1E3A32] px-1 py-1.5"
     >
       <div className="grid grid-cols-5 gap-1">
         {BOTTOM_ITEMS.map((item) => {
@@ -28,15 +28,15 @@ export function MobileBottomNav() {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
+              className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
                 active
-                  ? "text-[#0F4C3A] bg-[#0F4C3A]/10"
-                  : "text-stone-600 hover:text-[#0F4C3A]"
+                  ? "text-[#0B3B2E] dark:text-[#10B981] bg-[#0B3B2E]/10 dark:bg-[#10B981]/15"
+                  : "text-stone-600 dark:text-stone-300 hover:text-[#0B3B2E] dark:hover:text-[#10B981]"
               }`}
             >
               <Icon
                 className={`w-4 h-4 ${
-                  item.href === "/blood" && !active ? "text-[#B91C1C]" : ""
+                  item.href === "/blood" && !active ? "text-[#B91C1C] dark:text-red-400" : ""
                 }`}
                 strokeWidth={1.5}
               />

@@ -95,6 +95,7 @@ export default function PrayerPage() {
   const [isOfflineCached, setIsOfflineCached] = useState(false);
   const [countdown, setCountdown] = useState<string>("--:--:--");
   const [nextPrayerLabel, setNextPrayerLabel] = useState<string>("...");
+  const [heading, setHeading] = useState<number | null>(null);
 
   // Adhan Engine
   const [muezzinId, setMuezzinId] = useState(MUEZZIN_OPTIONS[0].id);
@@ -117,12 +118,26 @@ export default function PrayerPage() {
     setCoords({ lat: selectedGov.lat, lng: selectedGov.lng });
   }, [selectedGov]);
 
+  // Device compass listener
+  useEffect(() => {
+    const handleOrientation = (e: DeviceOrientationEvent) => {
+      const webkitHeading = (e as DeviceOrientationEvent & { webkitCompassHeading?: number })
+        .webkitCompassHeading;
+      if (typeof webkitHeading === "number") {
+        setHeading(Math.round(webkitHeading));
+      } else if (typeof e.alpha === "number") {
+        setHeading(Math.round(360 - e.alpha));
+      }
+    };
+    window.addEventListener("deviceorientation", handleOrientation);
+    return () => window.removeEventListener("deviceorientation", handleOrientation);
+  }, []);
+
   useEffect(() => {
     const loadMonthlyAndToday = async () => {
       const cairo = getCairoNowParts();
       const scheduleKey = `${selectedGovId}_${cairo.monthNum}_${cairo.yearNum}`;
 
-      // 1. Check Dexie monthly cache first
       if (offlineDb) {
         const cachedMonth = await offlineDb.prayerSchedules.get(scheduleKey);
         if (cachedMonth) {
@@ -139,7 +154,6 @@ export default function PrayerPage() {
         }
       }
 
-      // 2. Fetch full month for Egypt Governorate (method=5, Africa/Cairo)
       try {
         const res = await fetch(
           `https://api.aladhan.com/v1/calendar/${cairo.yearNum}/${cairo.monthNum}?latitude=${coords.lat}&longitude=${coords.lng}&method=5&timezonestring=Africa/Cairo`
@@ -195,7 +209,6 @@ export default function PrayerPage() {
     loadMonthlyAndToday();
   }, [coords, selectedGovId]);
 
-  // Live countdown using Africa/Cairo time
   useEffect(() => {
     if (!timings) return;
 
@@ -247,9 +260,6 @@ export default function PrayerPage() {
   };
 
   const togglePreviewAdhan = async () => {
-    const selectedMuezzin =
-      MUEZZIN_OPTIONS.find((m) => m.id === muezzinId) ?? MUEZZIN_OPTIONS[0];
-
     if (previewPlaying && audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
@@ -257,16 +267,28 @@ export default function PrayerPage() {
       return;
     }
 
+    const selectedMuezzin =
+      MUEZZIN_OPTIONS.find((m) => m.id === muezzinId) ?? MUEZZIN_OPTIONS[0];
+
     try {
-      const audio = new Audio(selectedMuezzin.audioUrl);
+      // Try offline bundled Adhan first or online Muezzin
+      const audio = new Audio("/audio/adhan.mp3");
       audioRef.current = audio;
       audio.onended = () => setPreviewPlaying(false);
       await audio.play();
       setPreviewPlaying(true);
-      toast.success(`تشغيل معاينة: ${selectedMuezzin.name}`);
+      toast.success(`تشغيل الأذان (${selectedMuezzin.name})`);
     } catch {
-      setPreviewPlaying(false);
-      toast.info("تم تفعيل التنبيه الصوتي. قد يمنع المتصفح تشغيل الصوت الخارجي تلقائياً.");
+      try {
+        const audio = new Audio(selectedMuezzin.audioUrl);
+        audioRef.current = audio;
+        audio.onended = () => setPreviewPlaying(false);
+        await audio.play();
+        setPreviewPlaying(true);
+      } catch {
+        setPreviewPlaying(false);
+        toast.info("تعذر تشغيل الصوت تلقائياً.");
+      }
     }
   };
 
@@ -304,15 +326,17 @@ export default function PrayerPage() {
   };
 
   const qiblaBearing = computeQiblaBearing(coords.lat, coords.lng);
+  const relativeQibla =
+    heading !== null ? (qiblaBearing - heading + 360) % 360 : qiblaBearing;
 
   return (
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F4C3A]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
             مواقيت الصلاة والأذان — مصر
           </h1>
-          <p className="text-sm text-stone-600 mt-1">
+          <p className="text-sm text-stone-600 dark:text-stone-300 mt-1">
             توقيت الهيئة المصرية العامة للمساحة (Africa/Cairo) • محفوظ شهرياً للعمل أوفلاين
           </p>
         </div>
@@ -321,7 +345,7 @@ export default function PrayerPage() {
           <select
             value={selectedGovId}
             onChange={(e) => setSelectedGovId(e.target.value)}
-            className="rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm font-semibold"
+            className="rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-white dark:bg-[#0F211C] px-3.5 py-2.5 text-sm font-semibold"
           >
             {EGYPT_GOVERNORATES.map((g) => (
               <option key={g.id} value={g.id}>
@@ -332,18 +356,18 @@ export default function PrayerPage() {
           <button
             type="button"
             onClick={handleDetectGps}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-stone-800 text-xs sm:text-sm font-semibold px-3.5 py-2.5 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 dark:border-[#1E3A32] bg-white dark:bg-[#0F211C] text-xs sm:text-sm font-semibold px-3.5 min-h-[44px] cursor-pointer"
           >
-            <LocateFixed className="w-4 h-4 text-[#0F4C3A]" strokeWidth={1.5} />
+            <LocateFixed className="w-4 h-4 text-[#0B3B2E] dark:text-[#10B981]" strokeWidth={1.5} />
             <span>تحديد GPS</span>
           </button>
         </div>
       </div>
 
-      {/* Countdown & Date Banner */}
-      <div className="rounded-3xl bg-[#0F4C3A] text-white p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
+      {/* Countdown & Qibla Banner */}
+      <div className="rounded-3xl bg-[#0B3B2E] text-white p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="space-y-1.5 text-center md:text-right">
-          <div className="inline-flex items-center gap-1.5 text-xs text-[#C5A059] font-bold">
+          <div className="inline-flex items-center gap-1.5 text-xs text-[#E2C275] font-bold">
             <MapPin className="w-4 h-4" strokeWidth={1.5} />
             <span>{selectedGov.name}، مصر</span>
             {isOfflineCached && (
@@ -359,13 +383,18 @@ export default function PrayerPage() {
 
         <div className="text-center bg-white/10 border border-white/15 rounded-2xl px-6 py-4 min-w-[220px]">
           <p className="text-xs text-stone-200">المتبقي على صلاة {nextPrayerLabel}</p>
-          <p dir="ltr" className="text-3xl sm:text-4xl font-extrabold text-[#C5A059] mt-1 font-mono">
+          <p dir="ltr" className="text-3xl sm:text-4xl font-extrabold text-[#E2C275] mt-1 font-mono">
             {countdown}
           </p>
         </div>
 
         <div className="flex items-center gap-3 bg-white/10 border border-white/15 rounded-2xl px-5 py-3.5">
-          <Compass className="w-8 h-8 text-[#C5A059]" strokeWidth={1.5} />
+          <div
+            className="p-2 rounded-full bg-white/10 transition-transform duration-300"
+            style={{ transform: `rotate(${relativeQibla}deg)` }}
+          >
+            <Compass className="w-7 h-7 text-[#E2C275]" strokeWidth={1.5} />
+          </div>
           <div>
             <p className="text-xs text-stone-200">اتجاه القبلة من الشمال</p>
             <p className="text-lg font-extrabold">{qiblaBearing}° جنوب شرق</p>
@@ -381,11 +410,11 @@ export default function PrayerPage() {
           return (
             <div
               key={p.key}
-              className="rounded-2xl bg-white border border-stone-200 p-4 flex flex-col items-center text-center gap-2"
+              className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-4 flex flex-col items-center text-center gap-2"
             >
-              <Clock className="w-5 h-5 text-[#0F4C3A]" strokeWidth={1.5} />
-              <p className="text-sm font-bold text-stone-900">{p.label}</p>
-              <p dir="ltr" className="text-xl font-extrabold text-[#0F4C3A]">
+              <Clock className="w-5 h-5 text-[#0B3B2E] dark:text-[#10B981]" strokeWidth={1.5} />
+              <p className="text-sm font-bold">{p.label}</p>
+              <p dir="ltr" className="text-xl font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
                 {timeStr}
               </p>
               {p.isAdhan ? (
@@ -396,8 +425,8 @@ export default function PrayerPage() {
                   }
                   className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full cursor-pointer ${
                     enabled
-                      ? "bg-[#0F4C3A]/10 text-[#0F4C3A]"
-                      : "bg-stone-100 text-stone-500"
+                      ? "bg-[#0B3B2E]/10 dark:bg-[#10B981]/15 text-[#0B3B2E] dark:text-[#10B981]"
+                      : "bg-stone-100 dark:bg-[#071310] text-stone-500"
                   }`}
                 >
                   {enabled ? (
@@ -413,7 +442,7 @@ export default function PrayerPage() {
                   )}
                 </button>
               ) : (
-                <span className="text-[11px] text-stone-400">توقيت الشروق</span>
+                <span className="text-[11px] opacity-60">توقيت الشروق</span>
               )}
             </div>
           );
@@ -421,20 +450,22 @@ export default function PrayerPage() {
       </div>
 
       {/* Adhan Engine Settings */}
-      <div className="rounded-2xl bg-white border border-stone-200 p-6 space-y-4">
+      <div className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-[#0F4C3A]">إعدادات صوت الأذان والتنبيهات</h2>
-            <p className="text-xs text-stone-500">
-              اختر المؤذن المفضل وفعّل التنبيهات المحلية للتطبيق أو أندرويد APK
+            <h2 className="text-lg font-bold text-[#0B3B2E] dark:text-[#10B981]">
+              إعدادات صوت الأذان والتنبيهات (أوفلاين)
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-stone-400">
+              ملف الأذان مدمج داخل التطبيق للعمل بدون إنترنت
             </p>
           </div>
           <button
             type="button"
             onClick={scheduleAdhanNotifications}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs sm:text-sm font-bold px-4 py-2.5 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] text-xs sm:text-sm font-bold px-4 min-h-[44px] cursor-pointer"
           >
-            <Bell className="w-4 h-4 text-[#C5A059]" strokeWidth={1.5} />
+            <Bell className="w-4 h-4" strokeWidth={1.5} />
             <span>تفعيل وجدولة التنبيهات</span>
           </button>
         </div>
@@ -447,12 +478,12 @@ export default function PrayerPage() {
               onClick={() => setMuezzinId(m.id)}
               className={`text-right rounded-xl border p-3.5 transition-colors cursor-pointer ${
                 muezzinId === m.id
-                  ? "border-[#0F4C3A] bg-[#0F4C3A]/5"
-                  : "border-stone-200 bg-[#FAF8F5] hover:bg-stone-100"
+                  ? "border-[#0B3B2E] dark:border-[#10B981] bg-[#0B3B2E]/5 dark:bg-[#10B981]/10"
+                  : "border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310]"
               }`}
             >
-              <p className="font-bold text-sm text-stone-900">{m.name}</p>
-              <p className="text-xs text-stone-500 mt-0.5">{m.location}</p>
+              <p className="font-bold text-sm">{m.name}</p>
+              <p className="text-xs opacity-70 mt-0.5">{m.location}</p>
             </button>
           ))}
         </div>
@@ -460,7 +491,7 @@ export default function PrayerPage() {
         <button
           type="button"
           onClick={togglePreviewAdhan}
-          className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-[#FAF8F5] hover:bg-stone-200/70 text-stone-800 text-xs sm:text-sm font-semibold px-4 py-2.5 cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-xl border border-stone-300 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] text-xs sm:text-sm font-semibold px-4 min-h-[44px] cursor-pointer"
         >
           {previewPlaying ? (
             <>
@@ -469,8 +500,8 @@ export default function PrayerPage() {
             </>
           ) : (
             <>
-              <Play className="w-4 h-4 text-[#0F4C3A]" strokeWidth={1.5} />
-              <span>معاينة صوت الأذان المختار</span>
+              <Play className="w-4 h-4 text-[#0B3B2E] dark:text-[#10B981]" strokeWidth={1.5} />
+              <span>معاينة صوت الأذان المدمج</span>
             </>
           )}
         </button>

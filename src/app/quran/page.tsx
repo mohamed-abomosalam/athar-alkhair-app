@@ -11,9 +11,12 @@ import {
   Download,
   HardDrive,
   Flame,
-  CalendarCheck,
+  Search,
+  ChevronRight,
+  ChevronLeft,
   Trash2,
   Loader2,
+  SlidersHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { QURAN_RECITERS, formatSurahMp3Url } from "@/lib/islamic-data";
@@ -21,18 +24,24 @@ import { getSupabaseClient } from "@/lib/supabase";
 import { offlineDb, type OfflineAudioRecord } from "@/lib/offline-db";
 import { useGlobalAudio } from "@/components/GlobalAudioProvider";
 
-interface SurahMeta {
-  number: number;
-  name: string;
-  englishName: string;
-  numberOfAyahs: number;
+interface CompactAyah {
+  n: number;
+  ns: number;
+  t: string;
+  p: number;
+  j: number;
 }
 
-interface AyahItem {
+interface CompactSurah {
   number: number;
-  numberInSurah: number;
-  text: string;
-  tafseer: string;
+  name: string;
+  revelationType: string;
+  ayahs: CompactAyah[];
+}
+
+interface FlatAyah extends CompactAyah {
+  surahNumber: number;
+  surahName: string;
 }
 
 interface KhatmahPart {
@@ -48,65 +57,45 @@ interface WirdState {
   lastCompletedDate: string;
 }
 
-interface MemoDayItem {
-  day: number;
-  newPart: string;
-  reviewPart: string;
-  newDone: boolean;
-  reviewDone: boolean;
-}
-
-interface MemoPlanState {
-  goal: "juz_amma" | "baqarah" | "full_quran";
-  pace: "quarter" | "half" | "one";
-  days: MemoDayItem[];
-}
-
 const DEFAULT_KHATMAH: KhatmahPart[] = Array.from({ length: 30 }, (_, i) => ({
   juz_number: i + 1,
   reserved_by: "",
   status: "available",
 }));
 
-function buildMemoSchedule(
-  goal: MemoPlanState["goal"],
-  pace: MemoPlanState["pace"]
-): MemoDayItem[] {
-  const totalPages = goal === "juz_amma" ? 23 : goal === "baqarah" ? 48 : 604;
-  const pagesPerDay = pace === "quarter" ? 0.25 : pace === "half" ? 0.5 : 1;
-  const totalDays = Math.min(30, Math.ceil(totalPages / pagesPerDay));
-  const paceLabel =
-    pace === "quarter" ? "ربع صفحة" : pace === "half" ? "نصف صفحة" : "صفحة كاملة";
-  const goalLabel =
-    goal === "juz_amma" ? "جزء عمّ" : goal === "baqarah" ? "سورة البقرة" : "المصحف";
+type ReaderTheme = "paper" | "sepia" | "oled";
 
-  return Array.from({ length: totalDays }, (_, i) => ({
-    day: i + 1,
-    newPart: `${goalLabel} — حفظ ${paceLabel} (اليوم ${i + 1})`,
-    reviewPart: i === 0 ? "قراءة تمهيدية للورد" : `مراجعة ما تم حفظه (الأيام 1 إلى ${i})`,
-    newDone: false,
-    reviewDone: false,
-  }));
-}
+const READER_THEME_STYLES: Record<ReaderTheme, string> = {
+  paper: "bg-[#FAF8F5] text-[#1A1F1C] border-[#C5A059]/40",
+  sepia: "bg-[#F4ECD8] text-[#3B2F2F] border-[#C5A059]/50",
+  oled: "bg-[#050505] text-[#F1F5F3] border-[#1E3A32]",
+};
 
 export default function QuranPage() {
   const { track, isPlaying, playTrack, togglePlay } = useGlobalAudio();
-  const [tab, setTab] = useState<"mushaf" | "offline" | "wird" | "memo" | "khatmah">("mushaf");
+  const [tab, setTab] = useState<"mushaf" | "wird" | "khatmah" | "offline">("mushaf");
 
-  // Mushaf state
-  const [surahs, setSurahs] = useState<SurahMeta[]>([]);
-  const [selectedSurah, setSelectedSurah] = useState<number>(1);
+  // Offline Quran bundle state
+  const [surahs, setSurahs] = useState<CompactSurah[]>([]);
+  const [loadingQuran, setLoadingQuran] = useState(true);
+
+  // Reader mode & navigation
+  const [readingMode, setReadingMode] = useState<"page" | "scroll">("page");
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [selectedSurahNum, setSelectedSurahNum] = useState<number>(1);
+  const [readerTheme, setReaderTheme] = useState<ReaderTheme>("paper");
+  const [fontSize, setFontSize] = useState<number>(26);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [showControls, setShowControls] = useState<boolean>(false);
+  const [bookmarkPage, setBookmarkPage] = useState<number | null>(null);
+
+  // Reciter & audio
   const [reciterId, setReciterId] = useState<string>(QURAN_RECITERS[0].id);
-  const [ayahs, setAyahs] = useState<AyahItem[]>([]);
-  const [loadingSurah, setLoadingSurah] = useState<boolean>(true);
-  const [selectedAyah, setSelectedAyah] = useState<AyahItem | null>(null);
-  const [playingAyahNum, setPlayingAyahNum] = useState<number | null>(null);
-  const [bookmark, setBookmark] = useState<{ surah: number; ayah: number } | null>(null);
-  const ayahAudioRef = useRef<HTMLAudioElement | null>(null);
-
-  // Offline downloads
   const [downloadingOffline, setDownloadingOffline] = useState(false);
   const [offlineItems, setOfflineItems] = useState<OfflineAudioRecord[]>([]);
+
+  // Swipe gesture ref
+  const touchStartX = useRef<number | null>(null);
 
   // Daily Wird state
   const [wird, setWird] = useState<WirdState>({
@@ -115,13 +104,6 @@ export default function QuranPage() {
     streak: 0,
     lastCompletedDate: "",
   });
-
-  // Memorization Plan state
-  const [memoPlan, setMemoPlan] = useState<MemoPlanState>(() => ({
-    goal: "juz_amma",
-    pace: "half",
-    days: buildMemoSchedule("juz_amma", "half"),
-  }));
 
   // Khatmah state
   const [khatmahParts, setKhatmahParts] = useState<KhatmahPart[]>(DEFAULT_KHATMAH);
@@ -132,11 +114,6 @@ export default function QuranPage() {
     [reciterId]
   );
 
-  const activeSurahName = useMemo(
-    () => surahs.find((s) => s.number === selectedSurah)?.name ?? `سورة ${selectedSurah}`,
-    [surahs, selectedSurah]
-  );
-
   const refreshOfflineList = async () => {
     if (!offlineDb) return;
     const all = await offlineDb.quranAudio.orderBy("downloadedAt").reverse().toArray();
@@ -144,14 +121,12 @@ export default function QuranPage() {
   };
 
   useEffect(() => {
-    const savedBookmark = localStorage.getItem("athar_quran_bookmark");
-    if (savedBookmark) {
-      try {
-        const parsed = JSON.parse(savedBookmark) as { surah: number; ayah: number };
-        setBookmark(parsed);
-        setSelectedSurah(parsed.surah);
-      } catch {
-        // ignore
+    const savedPage = localStorage.getItem("athar_mushaf_bookmark");
+    if (savedPage) {
+      const p = Number(savedPage);
+      if (p >= 1 && p <= 604) {
+        setBookmarkPage(p);
+        setCurrentPage(p);
       }
     }
 
@@ -164,95 +139,21 @@ export default function QuranPage() {
       }
     }
 
-    const savedMemo = localStorage.getItem("athar_memo_plan");
-    if (savedMemo) {
-      try {
-        setMemoPlan(JSON.parse(savedMemo) as MemoPlanState);
-      } catch {
-        // ignore
-      }
-    }
-
     refreshOfflineList();
 
-    const loadSurahs = async () => {
-      const cached = localStorage.getItem("athar_surah_list");
-      if (cached) {
-        try {
-          setSurahs(JSON.parse(cached) as SurahMeta[]);
-          return;
-        } catch {
-          // ignore
-        }
-      }
-      try {
-        const res = await fetch("https://api.alquran.cloud/v1/surah");
-        const json = (await res.json()) as { data?: SurahMeta[] };
-        if (json.data) {
-          setSurahs(json.data);
-          localStorage.setItem("athar_surah_list", JSON.stringify(json.data));
-        }
-      } catch {
-        toast.error("تعذر تحميل قائمة السور.");
-      }
-    };
-
-    loadSurahs();
+    // Load 100% offline bundled Quran JSON
+    fetch("/data/quran.json")
+      .then((res) => res.json())
+      .then((data: CompactSurah[]) => {
+        setSurahs(data);
+        setLoadingQuran(false);
+      })
+      .catch(() => {
+        setLoadingQuran(false);
+        toast.error("تعذر تحميل المصحف المحلي.");
+      });
   }, []);
 
-  // Load Surah from Dexie first, then network
-  useEffect(() => {
-    const loadSurahContent = async () => {
-      setLoadingSurah(true);
-      if (offlineDb) {
-        const stored = await offlineDb.quranSurahs.get(selectedSurah);
-        if (stored && stored.ayahs.length > 0) {
-          setAyahs(stored.ayahs);
-          setLoadingSurah(false);
-          return;
-        }
-      }
-
-      try {
-        const res = await fetch(
-          `https://api.alquran.cloud/v1/surah/${selectedSurah}/editions/quran-uthmani,ar.muyassar`
-        );
-        const json = (await res.json()) as {
-          data?: Array<{
-            name?: string;
-            ayahs: Array<{ number: number; numberInSurah: number; text: string }>;
-          }>;
-        };
-        if (json.data && json.data.length >= 2) {
-          const uthmani = json.data[0].ayahs;
-          const muyassar = json.data[1].ayahs;
-          const merged: AyahItem[] = uthmani.map((a, idx) => ({
-            number: a.number,
-            numberInSurah: a.numberInSurah,
-            text: a.text,
-            tafseer: muyassar[idx]?.text ?? "",
-          }));
-          setAyahs(merged);
-          if (offlineDb) {
-            await offlineDb.quranSurahs.put({
-              surahNumber: selectedSurah,
-              name: json.data[0].name ?? `سورة ${selectedSurah}`,
-              ayahs: merged,
-              updatedAt: Date.now(),
-            });
-          }
-        }
-      } catch {
-        toast.error("تعذر تحميل آيات السورة بدون إنترنت. حمّلها مسبقاً للاستخدام أوفلاين.");
-      } finally {
-        setLoadingSurah(false);
-      }
-    };
-
-    loadSurahContent();
-  }, [selectedSurah]);
-
-  // Load Khatmah
   useEffect(() => {
     const loadKhatmah = async () => {
       const supabase = getSupabaseClient();
@@ -279,8 +180,86 @@ export default function QuranPage() {
     loadKhatmah();
   }, []);
 
-  const handlePlayFullSurah = async () => {
-    const audioId = `${activeReciter.id}_${selectedSurah}`;
+  // Flatten ayahs for fast page lookup & instant search
+  const allAyahs = useMemo<FlatAyah[]>(() => {
+    const list: FlatAyah[] = [];
+    for (const s of surahs) {
+      for (const a of s.ayahs) {
+        list.push({ ...a, surahNumber: s.number, surahName: s.name });
+      }
+    }
+    return list;
+  }, [surahs]);
+
+  const pageAyahs = useMemo(
+    () => allAyahs.filter((a) => a.p === currentPage),
+    [allAyahs, currentPage]
+  );
+
+  const scrollSurah = useMemo(
+    () => surahs.find((s) => s.number === selectedSurahNum) ?? surahs[0] ?? null,
+    [surahs, selectedSurahNum]
+  );
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) return [];
+    return allAyahs.filter((a) => a.t.includes(q)).slice(0, 20);
+  }, [allAyahs, searchQuery]);
+
+  const currentPageSurahName = pageAyahs[0]?.surahName ?? "";
+  const currentPageJuz = pageAyahs[0]?.j ?? 1;
+
+  const jumpToSurah = (surahNum: number) => {
+    setSelectedSurahNum(surahNum);
+    const target = surahs.find((s) => s.number === surahNum);
+    if (target && target.ayahs[0]) {
+      setCurrentPage(target.ayahs[0].p);
+    }
+  };
+
+  const jumpToJuz = (juzNum: number) => {
+    const match = allAyahs.find((a) => a.j === juzNum);
+    if (match) {
+      setCurrentPage(match.p);
+      setSelectedSurahNum(match.surahNumber);
+    }
+  };
+
+  const goNextPage = () => setCurrentPage((p) => Math.min(604, p + 1));
+  const goPrevPage = () => setCurrentPage((p) => Math.max(1, p - 1));
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null || readingMode !== "page") return;
+    const dx = e.changedTouches[0].clientX - touchStartX.current;
+    touchStartX.current = null;
+    // RTL swipe: swiping right-to-left goes previous, left-to-right goes next
+    if (dx > 50) {
+      goNextPage();
+    } else if (dx < -50) {
+      goPrevPage();
+    }
+  };
+
+  const saveBookmark = () => {
+    setBookmarkPage(currentPage);
+    localStorage.setItem("athar_mushaf_bookmark", String(currentPage));
+    toast.success(`تم حفظ علامة التوقف عند صفحة ${currentPage}`);
+  };
+
+  const handlePlaySurahAudio = async () => {
+    const targetSurah =
+      readingMode === "page"
+        ? pageAyahs[0]?.surahNumber ?? selectedSurahNum
+        : selectedSurahNum;
+    const targetName =
+      surahs.find((s) => s.number === targetSurah)?.name ?? `سورة ${targetSurah}`;
+    const audioId = `${activeReciter.id}_${targetSurah}`;
+
     if (track?.id === audioId) {
       togglePlay();
       return;
@@ -304,47 +283,44 @@ export default function QuranPage() {
 
     await playTrack({
       id: audioId,
-      title: `${activeSurahName} — ${activeReciter.name}`,
+      title: `${targetName} — ${activeReciter.name}`,
       subtitle: "تلاوة كاملة مستمرة",
-      src: formatSurahMp3Url(activeReciter.mp3Server, selectedSurah),
+      src: formatSurahMp3Url(activeReciter.mp3Server, targetSurah),
       kind: "quran",
     });
   };
 
   const handleDownloadOffline = async () => {
     if (!offlineDb) return;
+    const targetSurah =
+      readingMode === "page"
+        ? pageAyahs[0]?.surahNumber ?? selectedSurahNum
+        : selectedSurahNum;
+    const targetName =
+      surahs.find((s) => s.number === targetSurah)?.name ?? `سورة ${targetSurah}`;
+
     setDownloadingOffline(true);
     try {
-      // Save text/tafseer if not saved
-      if (ayahs.length > 0) {
-        await offlineDb.quranSurahs.put({
-          surahNumber: selectedSurah,
-          name: activeSurahName,
-          ayahs,
-          updatedAt: Date.now(),
-        });
-      }
-
-      const mp3Url = formatSurahMp3Url(activeReciter.mp3Server, selectedSurah);
+      const mp3Url = formatSurahMp3Url(activeReciter.mp3Server, targetSurah);
       const res = await fetch(mp3Url);
       if (!res.ok) throw new Error("Audio fetch failed");
       const blob = await res.blob();
 
-      const id = `${activeReciter.id}_${selectedSurah}`;
+      const id = `${activeReciter.id}_${targetSurah}`;
       await offlineDb.quranAudio.put({
         id,
         reciterId: activeReciter.id,
         reciterName: activeReciter.name,
-        surahNumber: selectedSurah,
-        surahName: activeSurahName,
+        surahNumber: targetSurah,
+        surahName: targetName,
         blob,
         downloadedAt: Date.now(),
       });
 
       await refreshOfflineList();
-      toast.success(`تم حفظ ${activeSurahName} (${activeReciter.name}) للاستماع بدون إنترنت!`);
+      toast.success(`تم حفظ ${targetName} (${activeReciter.name}) للاستماع بدون إنترنت!`);
     } catch {
-      toast.error("تعذر تحميل الملف الصوتي حالياً. تأكد من اتصالك بالإنترنت.");
+      toast.error("تعذر تحميل الملف الصوتي حالياً.");
     } finally {
       setDownloadingOffline(false);
     }
@@ -373,35 +349,6 @@ export default function QuranPage() {
     toast.success("تم حذف السورة من المحفوظات.");
   };
 
-  const togglePlayAyah = async (ayah: AyahItem) => {
-    if (playingAyahNum === ayah.number && ayahAudioRef.current) {
-      ayahAudioRef.current.pause();
-      setPlayingAyahNum(null);
-      return;
-    }
-    if (ayahAudioRef.current) {
-      ayahAudioRef.current.pause();
-    }
-    const url = `https://cdn.islamic.network/quran/audio/128/${activeReciter.edition}/${ayah.number}.mp3`;
-    const audio = new Audio(url);
-    ayahAudioRef.current = audio;
-    audio.onended = () => setPlayingAyahNum(null);
-    try {
-      await audio.play();
-      setPlayingAyahNum(ayah.number);
-    } catch {
-      toast.error("تعذر تشغيل الآية صوتياً.");
-    }
-  };
-
-  const saveBookmark = (ayahNum: number) => {
-    const next = { surah: selectedSurah, ayah: ayahNum };
-    setBookmark(next);
-    localStorage.setItem("athar_quran_bookmark", JSON.stringify(next));
-    toast.success(`تم حفظ علامة التوقف عند الآية ${ayahNum}`);
-  };
-
-  // Wird helpers
   const updateWird = (next: WirdState) => {
     setWird(next);
     localStorage.setItem("athar_daily_wird", JSON.stringify(next));
@@ -410,36 +357,13 @@ export default function QuranPage() {
   const handleCompleteWirdToday = () => {
     const today = new Date().toISOString().slice(0, 10);
     const alreadyDoneToday = wird.lastCompletedDate === today;
-    const nextStreak = alreadyDoneToday ? wird.streak : wird.streak + 1;
     updateWird({
       ...wird,
       readToday: wird.targetPages,
-      streak: nextStreak,
+      streak: alreadyDoneToday ? wird.streak : wird.streak + 1,
       lastCompletedDate: today,
     });
     toast.success("ما شاء الله! تم تسجيل إتمام ورد اليوم.");
-  };
-
-  // Memo Plan helpers
-  const updateMemoPlan = (next: MemoPlanState) => {
-    setMemoPlan(next);
-    localStorage.setItem("athar_memo_plan", JSON.stringify(next));
-  };
-
-  const regenerateMemoPlan = (goal: MemoPlanState["goal"], pace: MemoPlanState["pace"]) => {
-    updateMemoPlan({
-      goal,
-      pace,
-      days: buildMemoSchedule(goal, pace),
-    });
-    toast.success("تم تحديث خطة الحفظ والمراجعة.");
-  };
-
-  const toggleMemoDayField = (dayNum: number, field: "newDone" | "reviewDone") => {
-    const nextDays = memoPlan.days.map((d) =>
-      d.day === dayNum ? { ...d, [field]: !d[field] } : d
-    );
-    updateMemoPlan({ ...memoPlan, days: nextDays });
   };
 
   const updateKhatmahPart = async (
@@ -477,37 +401,34 @@ export default function QuranPage() {
   };
 
   const completedKhatmah = khatmahParts.filter((p) => p.status === "completed").length;
-  const fullSurahTrackId = `${activeReciter.id}_${selectedSurah}`;
-  const isPlayingCurrentSurah = track?.id === fullSurahTrackId && isPlaying;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F4C3A]">
-            القرآن الكريم والرفيق اليومي
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
+            المصحف الشريف (604 صفحة أوفلاين)
           </h1>
-          <p className="text-sm text-stone-600 mt-1">
-            تلاوة وتفسير ميسر أوفلاين، تحميل السور بدون إنترنت، الورد اليومي، خطة الحفظ، والختمة الجماعية
+          <p className="text-sm text-stone-600 dark:text-stone-300 mt-1">
+            مصحف بالرسم العثماني كامل مدمج داخل التطبيق للعمل بدون إنترنت مع الورد اليومي والختمة الجماعية
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
           {[
-            { id: "mushaf", label: "المصحف والتفسير" },
-            { id: "offline", label: `المحفوظات أوفلاين (${offlineItems.length})` },
+            { id: "mushaf", label: "المصحف الشريف" },
             { id: "wird", label: "الورد اليومي" },
-            { id: "memo", label: "خطة الحفظ والمراجعة" },
             { id: "khatmah", label: `الختمة الجماعية (${completedKhatmah}/30)` },
+            { id: "offline", label: `المحفوظات الصوتية (${offlineItems.length})` },
           ].map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setTab(item.id as typeof tab)}
-              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+              className={`px-3.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
                 tab === item.id
-                  ? "bg-[#0F4C3A] text-white"
-                  : "bg-white border border-stone-200 text-stone-700 hover:bg-stone-100"
+                  ? "bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310]"
+                  : "bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] text-stone-700 dark:text-stone-200"
               }`}
             >
               {item.label}
@@ -516,250 +437,331 @@ export default function QuranPage() {
         </div>
       </div>
 
-      {/* TAB 1: MUSHAF */}
+      {/* TAB 1: 604-PAGE OFFLINE MUSHAF READER */}
       {tab === "mushaf" && (
-        <div className="space-y-5">
-          <div className="rounded-2xl bg-white border border-stone-200 p-4 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-4">
+          {/* Navigation & Quick Jump Bar */}
+          <div className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               <select
-                value={selectedSurah}
-                onChange={(e) => {
-                  setSelectedSurah(Number(e.target.value));
-                  setSelectedAyah(null);
-                }}
-                className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2.5 text-sm font-semibold"
+                value={selectedSurahNum}
+                onChange={(e) => jumpToSurah(Number(e.target.value))}
+                className="rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] px-3 py-2.5 text-sm font-semibold"
               >
-                {surahs.length > 0 ? (
-                  surahs.map((s) => (
-                    <option key={s.number} value={s.number}>
-                      {s.number}. {s.name} ({s.numberOfAyahs} آية)
-                    </option>
-                  ))
-                ) : (
-                  <option value={1}>1. سورة الفاتحة</option>
-                )}
-              </select>
-
-              <select
-                value={reciterId}
-                onChange={(e) => setReciterId(e.target.value)}
-                className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2.5 text-sm font-semibold"
-              >
-                {QURAN_RECITERS.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    القارئ: {r.name} ({r.origin})
+                {surahs.map((s) => (
+                  <option key={s.number} value={s.number}>
+                    {s.number}. {s.name}
                   </option>
                 ))}
               </select>
+
+              <select
+                value={currentPageJuz}
+                onChange={(e) => jumpToJuz(Number(e.target.value))}
+                className="rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] px-3 py-2.5 text-sm font-semibold"
+              >
+                {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => (
+                  <option key={j} value={j}>
+                    الجزء {j}
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold shrink-0">صفحة:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={604}
+                  value={currentPage}
+                  onChange={(e) => {
+                    const v = Math.max(1, Math.min(604, Number(e.target.value) || 1));
+                    setCurrentPage(v);
+                  }}
+                  className="w-full rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] px-3 py-2 text-sm font-bold text-center"
+                />
+              </div>
+
+              <div className="relative">
+                <Search className="w-4 h-4 text-stone-400 absolute right-3 top-3" strokeWidth={1.5} />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="بحث فوري في الآيات..."
+                  className="w-full rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] pr-9 pl-3 py-2 text-sm"
+                />
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            {searchResults.length > 0 && (
+              <div className="max-h-48 overflow-y-auto rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] p-2 space-y-1.5">
+                {searchResults.map((res) => (
+                  <button
+                    key={res.n}
+                    type="button"
+                    onClick={() => {
+                      setCurrentPage(res.p);
+                      setSelectedSurahNum(res.surahNumber);
+                      setSearchQuery("");
+                    }}
+                    className="w-full text-right rounded-lg p-2 hover:bg-white dark:hover:bg-[#0F211C] text-xs sm:text-sm transition-colors cursor-pointer"
+                  >
+                    <span className="font-bold text-[#0B3B2E] dark:text-[#10B981]">
+                      {res.surahName} (آية {res.ns} — صفحة {res.p}):{" "}
+                    </span>
+                    <span className="font-amiri">{res.t}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Mode, Bookmark & Audio Actions */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="inline-flex rounded-xl bg-[#FAF8F5] dark:bg-[#071310] border border-stone-200 dark:border-[#1E3A32] p-1">
+                <button
+                  type="button"
+                  onClick={() => setReadingMode("page")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                    readingMode === "page"
+                      ? "bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310]"
+                      : "text-stone-600 dark:text-stone-300"
+                  }`}
+                >
+                  صفحة بصفحة
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReadingMode("scroll")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                    readingMode === "scroll"
+                      ? "bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310]"
+                      : "text-stone-600 dark:text-stone-300"
+                  }`}
+                >
+                  تمرير مستمر
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={handlePlayFullSurah}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs sm:text-sm font-bold px-4 py-2.5 cursor-pointer"
+                onClick={saveBookmark}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#C5A059] text-[#1A1F1C] text-xs font-bold px-3.5 min-h-[40px] cursor-pointer"
               >
-                {isPlayingCurrentSurah ? (
-                  <>
-                    <Pause className="w-4 h-4 text-[#C5A059]" strokeWidth={1.5} />
-                    <span>إيقاف السورة</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-4 h-4 text-[#C5A059]" strokeWidth={1.5} />
-                    <span>استماع للسورة كاملة</span>
-                  </>
-                )}
+                <Bookmark className="w-4 h-4" strokeWidth={1.5} />
+                <span>حفظ العلامة</span>
+              </button>
+
+              {bookmarkPage && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentPage(bookmarkPage);
+                    setReadingMode("page");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#C5A059]/60 bg-[#FAF8F5] dark:bg-[#071310] text-xs font-bold px-3 min-h-[40px] cursor-pointer"
+                >
+                  <span>متابعة (ص {bookmarkPage})</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowControls((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] text-xs font-bold px-3 min-h-[40px] mr-auto cursor-pointer"
+              >
+                <SlidersHorizontal className="w-4 h-4" strokeWidth={1.5} />
+                <span>المظهر والخط</span>
+              </button>
+            </div>
+
+            {showControls && (
+              <div className="pt-3 border-t border-stone-200 dark:border-[#1E3A32] flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold">خلفية القراءة:</span>
+                  {[
+                    { id: "paper", label: "ورقي فاتح" },
+                    { id: "sepia", label: "سيبيا دافئ" },
+                    { id: "oled", label: "ليلي OLED" },
+                  ].map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setReaderTheme(t.id as ReaderTheme)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                        readerTheme === t.id
+                          ? "border-[#0B3B2E] bg-[#0B3B2E] text-white"
+                          : "border-stone-300 dark:border-[#1E3A32]"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold">حجم الخط ({fontSize}px):</span>
+                  <input
+                    type="range"
+                    min={18}
+                    max={38}
+                    value={fontSize}
+                    onChange={(e) => setFontSize(Number(e.target.value))}
+                    className="w-28 accent-[#0B3B2E] cursor-pointer"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Audio Bar */}
+            <div className="pt-2 border-t border-stone-200 dark:border-[#1E3A32] flex flex-wrap items-center gap-2">
+              <select
+                value={reciterId}
+                onChange={(e) => setReciterId(e.target.value)}
+                className="rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] px-3 py-2 text-xs font-semibold"
+              >
+                {QURAN_RECITERS.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    القارئ: {r.name}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={handlePlaySurahAudio}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] text-xs font-bold px-3.5 py-2 cursor-pointer"
+              >
+                {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                <span>استماع للسورة</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleDownloadOffline}
                 disabled={downloadingOffline}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#C5A059] bg-[#FAF8F5] hover:bg-stone-100 text-[#0F4C3A] text-xs sm:text-sm font-bold px-4 py-2.5 cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#C5A059] text-xs font-bold px-3.5 py-2 cursor-pointer disabled:opacity-60"
               >
                 {downloadingOffline ? (
-                  <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <Download className="w-4 h-4" strokeWidth={1.5} />
+                  <Download className="w-3.5 h-3.5" />
                 )}
-                <span>تحميل للاستماع بدون إنترنت</span>
+                <span>تحميل الصوت أوفلاين</span>
               </button>
-
-              {bookmark && (
-                <div className="text-xs font-semibold text-[#0F4C3A] bg-[#0F4C3A]/10 px-3 py-2 rounded-xl flex items-center gap-1.5 mr-auto">
-                  <Bookmark className="w-4 h-4" strokeWidth={1.5} />
-                  <span>
-                    علامتك: سورة {bookmark.surah} آية {bookmark.ayah}
-                  </span>
-                </div>
-              )}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 rounded-2xl bg-white border border-stone-200 p-5 sm:p-7 space-y-4">
-              {loadingSurah ? (
-                <p className="text-center py-10 text-sm text-stone-500">
-                  جاري تحميل الآيات الكريمة...
-                </p>
-              ) : (
-                ayahs.map((ayah) => {
-                  const isBookmarked =
-                    bookmark?.surah === selectedSurah && bookmark?.ayah === ayah.numberInSurah;
-                  const isPlayingAyah = playingAyahNum === ayah.number;
-
-                  return (
-                    <div
-                      key={ayah.number}
-                      onClick={() => setSelectedAyah(ayah)}
-                      className={`rounded-xl p-4 border transition-colors cursor-pointer ${
-                        selectedAyah?.number === ayah.number
-                          ? "border-[#0F4C3A] bg-[#0F4C3A]/5"
-                          : "border-stone-100 bg-[#FAF8F5] hover:border-stone-300"
-                      }`}
-                    >
-                      <p className="font-amiri text-xl sm:text-2xl leading-[2.2] text-stone-900">
-                        {ayah.text}{" "}
-                        <span className="inline-block text-sm font-cairo text-[#0F4C3A] bg-[#0F4C3A]/10 px-2 py-0.5 rounded-full">
-                          ﴿{ayah.numberInSurah}﴾
-                        </span>
-                      </p>
-                      <div className="mt-3 flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            togglePlayAyah(ayah);
-                          }}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F4C3A] bg-white border border-stone-200 px-2.5 py-1 rounded-lg cursor-pointer"
-                        >
-                          {isPlayingAyah ? (
-                            <Pause className="w-3.5 h-3.5" strokeWidth={1.5} />
-                          ) : (
-                            <Play className="w-3.5 h-3.5" strokeWidth={1.5} />
-                          )}
-                          <span>{isPlayingAyah ? "إيقاف" : "استماع للآية"}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            saveBookmark(ayah.numberInSurah);
-                          }}
-                          className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg border cursor-pointer ${
-                            isBookmarked
-                              ? "bg-[#C5A059] text-[#1C1917] border-[#C5A059]"
-                              : "bg-white text-stone-600 border-stone-200"
-                          }`}
-                        >
-                          <Bookmark className="w-3.5 h-3.5" strokeWidth={1.5} />
-                          <span>{isBookmarked ? "محفوظة" : "حفظ العلامة"}</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
+          {/* Mushaf Frame */}
+          {loadingQuran ? (
+            <div className="rounded-3xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-12 text-center text-sm">
+              جاري فتح المصحف الشريف...
             </div>
-
-            <div className="rounded-2xl bg-white border border-stone-200 p-5 h-fit sticky top-20 space-y-3">
-              <div className="flex items-center gap-2 text-[#0F4C3A] font-bold">
-                <BookOpen className="w-5 h-5" strokeWidth={1.5} />
-                <h2>التفسير الميسر</h2>
+          ) : readingMode === "page" ? (
+            <div
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+              className={`rounded-3xl border-2 p-5 sm:p-8 shadow-sm transition-colors ${READER_THEME_STYLES[readerTheme]}`}
+            >
+              {/* Mushaf Top Header */}
+              <div className="flex items-center justify-between text-xs sm:text-sm font-bold pb-4 mb-5 border-b border-current/15">
+                <span>{currentPageSurahName}</span>
+                <span className="px-3 py-1 rounded-full bg-[#C5A059]/20">
+                  صفحة {currentPage} من 604
+                </span>
+                <span>الجزء {currentPageJuz}</span>
               </div>
-              {selectedAyah ? (
-                <div className="space-y-2">
-                  <p className="text-xs font-bold text-[#C5A059]">
-                    الآية رقم {selectedAyah.numberInSurah}
-                  </p>
-                  <p className="text-sm leading-relaxed text-stone-700 bg-[#FAF8F5] p-3.5 rounded-xl border border-stone-200">
-                    {selectedAyah.tafseer}
-                  </p>
-                </div>
-              ) : (
-                <p className="text-xs sm:text-sm text-stone-500 leading-relaxed">
-                  اضغط على أي آية لعرض التفسير الميسر الخاص بها هنا.
-                </p>
-              )}
+
+              {/* Page Ayahs */}
+              <div
+                className="font-amiri text-justify leading-[2.25]"
+                style={{ fontSize: `${fontSize}px` }}
+              >
+                {pageAyahs.map((ayah) => (
+                  <span key={ayah.n}>
+                    {ayah.ns === 1 && (
+                      <span className="block text-center font-cairo text-sm sm:text-base font-bold my-4 py-2 rounded-xl bg-[#C5A059]/15 border border-[#C5A059]/40">
+                        {ayah.surahName}
+                      </span>
+                    )}
+                    {ayah.t}{" "}
+                    <span className="inline-block text-[0.65em] font-cairo text-[#C5A059] mx-1">
+                      ﴿{ayah.ns}﴾
+                    </span>{" "}
+                  </span>
+                ))}
+              </div>
+
+              {/* Page Flip Buttons */}
+              <div className="mt-8 pt-4 border-t border-current/15 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={goPrevPage}
+                  disabled={currentPage <= 1}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-current/20 px-4 min-h-[44px] text-xs sm:text-sm font-bold disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
+                  <span>الصفحة السابقة</span>
+                </button>
+
+                <span className="text-xs opacity-70 hidden sm:inline">
+                  اسحب يميناً أو يساراً لتقليب الصفحات
+                </span>
+
+                <button
+                  type="button"
+                  onClick={goNextPage}
+                  disabled={currentPage >= 604}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-current/20 px-4 min-h-[44px] text-xs sm:text-sm font-bold disabled:opacity-40 cursor-pointer"
+                >
+                  <span>الصفحة التالية</span>
+                  <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: OFFLINE DOWNLOADS */}
-      {tab === "offline" && (
-        <div className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-2 text-[#0F4C3A] font-bold">
-            <HardDrive className="w-5 h-5 text-[#C5A059]" strokeWidth={1.5} />
-            <h2>السور المحفوظة للاستماع بدون إنترنت (IndexedDB)</h2>
-          </div>
-
-          {offlineItems.length === 0 ? (
-            <p className="text-sm text-stone-500 py-8 text-center">
-              لم تقم بتحميل أي سورة بعد. افتح تبويب &quot;المصحف والتفسير&quot; واضغط على
-              &quot;تحميل للاستماع بدون إنترنت&quot;.
-            </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {offlineItems.map((item) => {
-                const playingThis = track?.id === item.id && isPlaying;
-                return (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-stone-200 bg-[#FAF8F5] p-4 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-bold text-sm text-stone-900 truncate">
-                        {item.surahName}
-                      </p>
-                      <p className="text-xs text-stone-500 truncate">{item.reciterName}</p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handlePlayOfflineItem(item)}
-                        className="p-2 rounded-lg bg-[#0F4C3A] text-white cursor-pointer"
-                        aria-label="تشغيل أوفلاين"
-                      >
-                        {playingThis ? (
-                          <Pause className="w-4 h-4" strokeWidth={1.5} />
-                        ) : (
-                          <Play className="w-4 h-4" strokeWidth={1.5} />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteOffline(item.id)}
-                        className="p-2 rounded-lg bg-white border border-stone-200 text-[#B91C1C] cursor-pointer"
-                        aria-label="حذف"
-                      >
-                        <Trash2 className="w-4 h-4" strokeWidth={1.5} />
-                      </button>
-                    </div>
+            <div
+              className={`rounded-3xl border-2 p-5 sm:p-8 shadow-sm transition-colors ${READER_THEME_STYLES[readerTheme]}`}
+            >
+              {scrollSurah && (
+                <>
+                  <div className="text-center pb-4 mb-5 border-b border-current/15">
+                    <h2 className="font-amiri text-2xl font-bold">{scrollSurah.name}</h2>
                   </div>
-                );
-              })}
+                  <div
+                    className="font-amiri text-justify leading-[2.25]"
+                    style={{ fontSize: `${fontSize}px` }}
+                  >
+                    {scrollSurah.ayahs.map((ayah) => (
+                      <span key={ayah.n}>
+                        {ayah.t}{" "}
+                        <span className="inline-block text-[0.65em] font-cairo text-[#C5A059] mx-1">
+                          ﴿{ayah.ns}﴾
+                        </span>{" "}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
       )}
 
-      {/* TAB 3: DAILY WIRD TRACKER */}
+      {/* TAB 2: DAILY WIRD TRACKER */}
       {tab === "wird" && (
-        <div className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-6 space-y-6">
+        <div className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-5 sm:p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-lg sm:text-xl font-bold text-[#0F4C3A]">
+              <h2 className="text-lg sm:text-xl font-bold text-[#0B3B2E] dark:text-[#10B981]">
                 متابعة الورد اليومي من القرآن الكريم
               </h2>
-              <p className="text-xs text-stone-500 mt-0.5">
+              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
                 ثبت وردك اليومي وحافظ على استمرارية القراءة دون انقطاع
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-2 rounded-xl bg-[#C5A059]/20 text-[#1C1917] px-4 py-2 text-sm font-bold">
+            <div className="inline-flex items-center gap-2 rounded-xl bg-[#C5A059]/20 text-[#1A1F1C] dark:text-[#E2C275] px-4 py-2 text-sm font-bold">
               <Flame className="w-4 h-4 text-[#B91C1C]" strokeWidth={1.5} />
               <span>سلسلة الالتزام: {wird.streak} يوم</span>
             </div>
@@ -777,8 +779,8 @@ export default function QuranPage() {
                 onClick={() => updateWird({ ...wird, targetPages: opt.pages })}
                 className={`rounded-xl border p-3.5 text-sm font-bold cursor-pointer ${
                   wird.targetPages === opt.pages
-                    ? "bg-[#0F4C3A] text-white border-[#0F4C3A]"
-                    : "bg-[#FAF8F5] border-stone-200 text-stone-700"
+                    ? "bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] border-[#0B3B2E]"
+                    : "bg-[#FAF8F5] dark:bg-[#071310] border-stone-200 dark:border-[#1E3A32]"
                 }`}
               >
                 {opt.label}
@@ -793,9 +795,9 @@ export default function QuranPage() {
                 {Math.min(100, Math.round((wird.readToday / Math.max(1, wird.targetPages)) * 100))}%
               </span>
             </div>
-            <div className="w-full h-3 rounded-full bg-stone-200 overflow-hidden">
+            <div className="w-full h-3 rounded-full bg-stone-200 dark:bg-[#071310] overflow-hidden">
               <div
-                className="h-full bg-[#0F4C3A] transition-all"
+                className="h-full bg-[#0B3B2E] dark:bg-[#10B981] transition-all"
                 style={{
                   width: `${Math.min(
                     100,
@@ -815,116 +817,32 @@ export default function QuranPage() {
                   readToday: Math.min(wird.targetPages, wird.readToday + 1),
                 })
               }
-              className="rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-sm font-bold px-4 py-2.5 cursor-pointer"
+              className="rounded-xl border border-stone-300 dark:border-[#1E3A32] bg-white dark:bg-[#071310] text-sm font-bold px-4 min-h-[44px] cursor-pointer"
             >
               + قرأت صفحة واحدة
             </button>
             <button
               type="button"
               onClick={handleCompleteWirdToday}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-sm font-bold px-5 py-2.5 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] text-sm font-bold px-5 min-h-[44px] cursor-pointer"
             >
-              <CheckCircle2 className="w-4 h-4 text-[#C5A059]" strokeWidth={1.5} />
+              <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} />
               <span>أتممت ورد اليوم ✓</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* TAB 4: MEMORIZATION PLAN */}
-      {tab === "memo" && (
-        <div className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg sm:text-xl font-bold text-[#0F4C3A] flex items-center gap-2">
-                <CalendarCheck className="w-5 h-5 text-[#C5A059]" strokeWidth={1.5} />
-                <span>خطة حفظ القرآن الكريم ومراجعته</span>
-              </h2>
-              <p className="text-xs text-stone-500 mt-0.5">
-                اختر الهدف ومقدار الحفظ اليومي ليتم توليد جدولك الشخصي المحفوظ تلقائياً
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <select
-              value={memoPlan.goal}
-              onChange={(e) =>
-                regenerateMemoPlan(
-                  e.target.value as MemoPlanState["goal"],
-                  memoPlan.pace
-                )
-              }
-              className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2.5 text-sm font-semibold"
-            >
-              <option value="juz_amma">الهدف: جزء عمّ</option>
-              <option value="baqarah">الهدف: سورة البقرة</option>
-              <option value="full_quran">الهدف: المصحف كاملاً</option>
-            </select>
-
-            <select
-              value={memoPlan.pace}
-              onChange={(e) =>
-                regenerateMemoPlan(
-                  memoPlan.goal,
-                  e.target.value as MemoPlanState["pace"]
-                )
-              }
-              className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2.5 text-sm font-semibold"
-            >
-              <option value="quarter">المقدار اليومي: ربع صفحة</option>
-              <option value="half">المقدار اليومي: نصف صفحة</option>
-              <option value="one">المقدار اليومي: صفحة كاملة</option>
-            </select>
-          </div>
-
-          <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
-            {memoPlan.days.map((d) => (
-              <div
-                key={d.day}
-                className="rounded-xl border border-stone-200 bg-[#FAF8F5] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="space-y-0.5">
-                  <p className="text-xs font-bold text-[#0F4C3A]">اليوم {d.day}</p>
-                  <p className="text-sm font-semibold text-stone-900">{d.newPart}</p>
-                  <p className="text-xs text-stone-500">{d.reviewPart}</p>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <label className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={d.newDone}
-                      onChange={() => toggleMemoDayField(d.day, "newDone")}
-                      className="rounded text-[#0F4C3A]"
-                    />
-                    <span>الحفظ الجديد</span>
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={d.reviewDone}
-                      onChange={() => toggleMemoDayField(d.day, "reviewDone")}
-                      className="rounded text-[#0F4C3A]"
-                    />
-                    <span>المراجعة</span>
-                  </label>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 5: COMMUNITY KHATMAH */}
+      {/* TAB 3: COMMUNITY KHATMAH */}
       {tab === "khatmah" && (
-        <div className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-6 space-y-5">
+        <div className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-5 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <h2 className="text-lg font-bold text-[#0F4C3A] flex items-center gap-2">
+              <h2 className="text-lg font-bold text-[#0B3B2E] dark:text-[#10B981] flex items-center gap-2">
                 <HeartHandshake className="w-5 h-5 text-[#C5A059]" strokeWidth={1.5} />
                 <span>الختمة الجماعية (30 جزءاً)</span>
               </h2>
-              <p className="text-xs text-stone-600">
+              <p className="text-xs text-stone-600 dark:text-stone-300">
                 اختر جزءاً لحجزه وقراءته ثم اضغط &quot;تمت القراءة&quot; لإهدائها صدقة جارية.
               </p>
             </div>
@@ -933,7 +851,7 @@ export default function QuranPage() {
               value={readerName}
               onChange={(e) => setReaderName(e.target.value)}
               placeholder="اكتب اسمك (اختياري)"
-              className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 text-sm sm:w-56"
+              className="rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] px-3.5 py-2 text-sm sm:w-56"
             />
           </div>
 
@@ -946,25 +864,21 @@ export default function QuranPage() {
                   key={part.juz_number}
                   className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 ${
                     isCompleted
-                      ? "bg-[#0F4C3A]/10 border-[#0F4C3A]/40"
+                      ? "bg-[#0B3B2E]/10 dark:bg-[#10B981]/15 border-[#0B3B2E]/40 dark:border-[#10B981]/40"
                       : isReserved
-                      ? "bg-amber-50 border-amber-300"
-                      : "bg-[#FAF8F5] border-stone-200"
+                      ? "bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700"
+                      : "bg-[#FAF8F5] dark:bg-[#071310] border-stone-200 dark:border-[#1E3A32]"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-sm text-stone-900">
-                      الجزء {part.juz_number}
-                    </span>
+                    <span className="font-bold text-sm">الجزء {part.juz_number}</span>
                     {isCompleted && (
-                      <CheckCircle2 className="w-4 h-4 text-[#0F4C3A]" strokeWidth={1.5} />
+                      <CheckCircle2 className="w-4 h-4 text-[#0B3B2E] dark:text-[#10B981]" strokeWidth={1.5} />
                     )}
                   </div>
 
                   {part.reserved_by && (
-                    <p className="text-[11px] text-stone-600 truncate">
-                      بواسطة: {part.reserved_by}
-                    </p>
+                    <p className="text-[11px] opacity-75 truncate">بواسطة: {part.reserved_by}</p>
                   )}
 
                   <div className="flex flex-col gap-1.5">
@@ -974,7 +888,7 @@ export default function QuranPage() {
                           <button
                             type="button"
                             onClick={() => updateKhatmahPart(part.juz_number, "reserved")}
-                            className="w-full rounded-lg bg-white border border-stone-300 hover:bg-stone-100 text-xs font-semibold py-1.5 cursor-pointer"
+                            className="w-full rounded-lg bg-white dark:bg-[#0F211C] border border-stone-300 dark:border-[#1E3A32] text-xs font-semibold py-1.5 cursor-pointer"
                           >
                             حجز للقراءة
                           </button>
@@ -982,7 +896,7 @@ export default function QuranPage() {
                         <button
                           type="button"
                           onClick={() => updateKhatmahPart(part.juz_number, "completed")}
-                          className="w-full rounded-lg bg-[#0F4C3A] text-white text-xs font-bold py-1.5 cursor-pointer"
+                          className="w-full rounded-lg bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] text-xs font-bold py-1.5 cursor-pointer"
                         >
                           تمت القراءة ✓
                         </button>
@@ -993,6 +907,57 @@ export default function QuranPage() {
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* TAB 4: OFFLINE AUDIO DOWNLOADS */}
+      {tab === "offline" && (
+        <div className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2 text-[#0B3B2E] dark:text-[#10B981] font-bold">
+            <HardDrive className="w-5 h-5 text-[#C5A059]" strokeWidth={1.5} />
+            <h2>التلاوات المحفوظة للاستماع بدون إنترنت</h2>
+          </div>
+
+          {offlineItems.length === 0 ? (
+            <p className="text-sm text-stone-500 dark:text-stone-400 py-8 text-center">
+              لم تقم بتحميل أي سورة صوتية بعد. من تبويب المصحف اضغط &quot;تحميل الصوت أوفلاين&quot;.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {offlineItems.map((item) => {
+                const playingThis = track?.id === item.id && isPlaying;
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] p-4 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm truncate">{item.surahName}</p>
+                      <p className="text-xs opacity-70 truncate">{item.reciterName}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handlePlayOfflineItem(item)}
+                        className="p-2 rounded-lg bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] cursor-pointer"
+                        aria-label="تشغيل أوفلاين"
+                      >
+                        {playingThis ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteOffline(item.id)}
+                        className="p-2 rounded-lg bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] text-[#B91C1C] cursor-pointer"
+                        aria-label="حذف"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

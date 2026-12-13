@@ -12,6 +12,11 @@ const config: CapacitorConfig = {
     backgroundColor: "#0B3B2E",
   },
   plugins: {
+    StatusBar: {
+      overlaysWebView: false,
+      style: "DARK",
+      backgroundColor: "#0B3B2E",
+    },
     SplashScreen: {
       backgroundColor: "#0B3B2E",
       launchShowDuration: 1500,
@@ -19,7 +24,7 @@ const config: CapacitorConfig = {
     },
     LocalNotifications: {
       smallIcon: "ic_stat_icon_config_sample",
-      iconColor: "#0F4C3A",
+      iconColor: "#0B3B2E",
       sound: "adhan.wav",
     },
   },

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { toPng } from "html-to-image";
 import {
   BarChart,
@@ -69,6 +70,7 @@ export default function BloodBankPage() {
   const [otpSent, setOtpSent] = useState<boolean>(false);
   const [signedInUserId, setSignedInUserId] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(false);
+  const [registrationSent, setRegistrationSent] = useState<boolean>(false);
 
   // Donor form state
   const [myDonorId, setMyDonorId] = useState<string | null>(null);
@@ -219,6 +221,55 @@ export default function BloodBankPage() {
     }
     setSignedInUserId(data.user?.id ?? null);
     toast.success("تم تأكيد حسابك بنجاح!");
+  };
+
+  const handleFullRegister = async () => {
+    if (!fullName.trim() || !phone.trim() || !userEmail.includes("@")) {
+      toast.error("يرجى إدخال الاسم الكامل، البريد الإلكتروني الصحيح، ورقم الهاتف المصري.");
+      return;
+    }
+
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      await saveDonorProfile();
+      setRegistrationSent(true);
+      return;
+    }
+
+    setAuthLoading(true);
+    const redirectTarget = Capacitor.isNativePlatform()
+      ? "com.atharalkhair.app://auth-callback"
+      : "https://athar-alkhair-app.vercel.app/blood";
+
+    const randomPass =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `Athar_${Date.now()}_${Math.random()}`;
+
+    const { error } = await supabase.auth.signUp({
+      email: userEmail.trim(),
+      password: randomPass,
+      options: {
+        emailRedirectTo: redirectTarget,
+        data: {
+          full_name: fullName.trim(),
+          phone: phone.trim(),
+          governorate,
+          city_village: cityVillage.trim(),
+          blood_type: bloodType,
+          last_donation_date: lastDonationDate || null,
+        },
+      },
+    });
+    setAuthLoading(false);
+
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+
+    setRegistrationSent(true);
+    toast.success("تم إرسال رابط التفعيل إلى بريدك الإلكتروني بنجاح.");
   };
 
   const saveDonorProfile = async (override?: Partial<DonorProfile>) => {
@@ -964,7 +1015,23 @@ export default function BloodBankPage() {
             </div>
           </div>
 
+          {registrationSent && (
+            <div className="rounded-2xl bg-[#0B3B2E]/10 dark:bg-[#10B981]/15 border border-[#0B3B2E]/30 dark:border-[#10B981]/40 p-4 text-xs sm:text-sm font-semibold text-[#0B3B2E] dark:text-[#10B981] leading-relaxed">
+              تم إرسال رابط التفعيل إلى بريدك الإلكتروني بنجاح. افتح بريدك واضغط على الرابط ليتم تحويلك مباشرة إلى حسابك داخل تطبيق أثر الخير.
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2.5 pt-2">
+            {!signedInUserId && (
+              <button
+                type="button"
+                onClick={handleFullRegister}
+                disabled={authLoading}
+                className="rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] text-sm font-bold px-5 min-h-[44px] cursor-pointer disabled:opacity-60"
+              >
+                تسجيل
+              </button>
+            )}
             <button
               type="button"
               onClick={() => saveDonorProfile()}

@@ -1,52 +1,88 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: "AmiriOffline";
+  src: url("/fonts/Amiri-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root {
-  --bg-alabaster: #FAF8F5;
-  --surface-white: #FFFFFF;
-  --emerald-primary: #0F4C3A;
-  --emerald-hover: #0B3A2C;
-  --gold-muted: #C5A059;
-  --crimson-sos: #B91C1C;
-  --text-primary: #1C1917;
-  --text-muted: #57534E;
+  --bg-page: #FAF8F5;
+  --bg-card: #FFFFFF;
+  --accent-primary: #0B3B2E;
+  --accent-gold: #C5A059;
+  --text-main: #1A1F1C;
+  --border-subtle: #E7E5E4;
+}
+
+.dark {
+  --bg-page: #071310;
+  --bg-card: #0F211C;
+  --accent-primary: #10B981;
+  --accent-gold: #E2C275;
+  --text-main: #F1F5F3;
+  --border-subtle: #1E3A32;
 }
 
 html,
 body {
-  background-color: var(--bg-alabaster);
-  color: var(--text-primary);
+  background-color: var(--bg-page);
+  color: var(--text-main);
   overflow-x: hidden;
   max-width: 100vw;
   font-family: var(--font-cairo), "Cairo", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .font-amiri {
-  font-family: var(--font-amiri), "Amiri", Georgia, serif;
+  font-family: "AmiriOffline", var(--font-amiri), "Amiri", Georgia, serif;
 }
 
 .font-cairo {
   font-family: var(--font-cairo), "Cairo", system-ui, sans-serif;
 }
 
-/* Subtle Islamic geometric pattern for hero & dedication headers */
+/* Safe-area support for native Android & iOS notches */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Prevent accidental text selection on UI controls */
+button,
+nav,
+[role="button"] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .islamic-pattern-bg {
-  background-image: radial-gradient(rgba(15, 76, 58, 0.06) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(11, 59, 46, 0.06) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
-/* Custom calm scrollbar */
+.dark .islamic-pattern-bg {
+  background-image: radial-gradient(rgba(16, 185, 129, 0.08) 1px, transparent 1px);
+}
+
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #FAF8F5;
+  background: var(--bg-page);
 }
 ::-webkit-scrollbar-thumb {
-  background: #D6D3D1;
+  background: #A8A29E;
   border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #A8A29E;
+.dark ::-webkit-scrollbar-thumb {
+  background: #1E3A32;
 }

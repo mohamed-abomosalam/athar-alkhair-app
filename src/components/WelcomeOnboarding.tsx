@@ -58,7 +58,7 @@ export function WelcomeOnboarding() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.25 }}
-            className="relative w-full max-w-xl rounded-3xl bg-white border border-[#C5A059]/50 shadow-2xl p-6 sm:p-8 text-center max-h-[92vh] overflow-y-auto"
+            className="relative w-full max-w-xl rounded-3xl bg-white dark:bg-[#0F211C] border border-[#C5A059]/50 dark:border-[#1E3A32] shadow-2xl p-6 sm:p-8 text-center max-h-[92vh] overflow-y-auto"
           >
             <button
               type="button"
@@ -77,16 +77,16 @@ export function WelcomeOnboarding() {
                   <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.5} />
                   <span>مصر فقط • مجاني 100% وخالٍ من الإعلانات للأبد</span>
                 </span>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F4C3A] pt-1">
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0B3B2E] dark:text-[#10B981] pt-1">
                   مرحباً بك في أثر الخير
                 </h2>
               </div>
 
-              <div className="w-full rounded-2xl bg-[#FAF8F5] border border-stone-200 p-4 sm:p-5 space-y-3">
-                <p className="font-amiri text-lg sm:text-xl leading-relaxed text-[#0F4C3A]">
+              <div className="w-full rounded-2xl bg-[#FAF8F5] dark:bg-[#071310] border border-stone-200 dark:border-[#1E3A32] p-4 sm:p-5 space-y-3">
+                <p className="font-amiri text-lg sm:text-xl leading-relaxed text-[#0B3B2E] dark:text-[#E2C275]">
                   {SADAQAH_DEDICATION_TEXT}
                 </p>
-                <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
                   أُنشئ هذا التطبيق ليكون رفيق المسلم اليومي في مصر (القرآن الكريم أوفلاين،
                   مواقيت الصلاة والأذان، إذاعة القرآن الكريم من القاهرة، الأذكار)، وشريان حياة
                   لربط المتبرعين بالدم بالمحتاجين في جميع المحافظات الـ 27 والمراكز والقرى.

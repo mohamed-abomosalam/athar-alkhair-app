@@ -121,7 +121,7 @@ export function KhairAssistant() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.96 }}
             transition={{ duration: 0.2 }}
-            className="fixed bottom-36 md:bottom-20 left-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-2xl bg-white border border-stone-200 shadow-2xl overflow-hidden flex flex-col max-h-[70vh]"
+            className="fixed bottom-36 lg:bottom-20 left-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] shadow-2xl overflow-hidden flex flex-col max-h-[70vh]"
           >
             <div className="bg-[#0F4C3A] text-white px-4 py-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -140,7 +140,7 @@ export function KhairAssistant() {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-[#FAF8F5]">
+            <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-[#FAF8F5] dark:bg-[#071310]">
               {messages.map((msg) => (
                 <div
                   key={msg.id}
@@ -151,8 +151,8 @@ export function KhairAssistant() {
                   <div
                     className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
                       msg.role === "user"
-                        ? "bg-[#0F4C3A] text-white"
-                        : "bg-white border border-stone-200 text-stone-800"
+                        ? "bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310]"
+                        : "bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] text-stone-800 dark:text-stone-100"
                     }`}
                   >
                     {msg.text}
@@ -211,14 +211,14 @@ export function KhairAssistant() {
                 e.preventDefault();
                 sendMessage();
               }}
-              className="p-2.5 bg-white border-t border-stone-200 flex items-center gap-2"
+              className="p-2.5 bg-white dark:bg-[#0F211C] border-t border-stone-200 dark:border-[#1E3A32] flex items-center gap-2"
             >
               <input
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="اكتب سؤالك هنا..."
-                className="flex-1 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-sm focus:outline-none focus:border-[#0F4C3A]"
+                className="flex-1 rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] text-stone-900 dark:text-stone-100 px-3 py-2 text-sm focus:outline-none focus:border-[#0B3B2E] dark:focus:border-[#10B981]"
               />
               <button
                 type="submit"

@@ -67,15 +67,15 @@ export default function RadioPage() {
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F4C3A]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
             إذاعة القرآن الكريم من القاهرة
           </h1>
-          <p className="text-sm text-stone-600 mt-1">
+          <p className="text-sm text-stone-600 dark:text-stone-300 mt-1">
             بث مباشر مستمر حتى أثناء تنقلك بين صفحات التطبيق — خالٍ تماماً من الإعلانات
           </p>
         </div>
 
-        <div className="flex items-center gap-2 bg-white border border-stone-200 rounded-xl px-3.5 py-2">
+        <div className="flex items-center gap-2 bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] rounded-xl px-3.5 py-2">
           <Volume2 className="w-4 h-4 text-[#0F4C3A]" strokeWidth={1.5} />
           <input
             type="range"
@@ -101,8 +101,8 @@ export default function RadioPage() {
               key={station.id}
               className={`rounded-2xl border p-6 flex flex-col justify-between gap-5 transition-colors ${
                 playingThis
-                  ? "bg-[#0F4C3A] text-white border-[#0F4C3A]"
-                  : "bg-white text-stone-900 border-stone-200"
+                  ? "bg-[#0B3B2E] text-white border-[#0B3B2E]"
+                  : "bg-white dark:bg-[#0F211C] text-stone-900 dark:text-[#F1F5F3] border-stone-200 dark:border-[#1E3A32]"
               }`}
             >
               <div className="space-y-2.5">
@@ -177,7 +177,7 @@ export default function RadioPage() {
       </div>
 
       {/* 15+ Renowned Reciters Library */}
-      <section className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-6 space-y-5">
+      <section className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-[#0F4C3A] flex items-center gap-2">
