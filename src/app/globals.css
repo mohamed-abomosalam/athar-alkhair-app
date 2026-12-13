@@ -2,9 +2,33 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @font-face {
-  font-family: "AmiriOffline";
-  src: url("/fonts/Amiri-Regular.ttf") format("truetype");
+  font-family: "AmiriLocal";
+  src: url("/fonts/AmiriQuran-Regular.ttf") format("truetype");
   font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "CairoLocal";
+  src: url("/fonts/Cairo-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "CairoLocal";
+  src: url("/fonts/Cairo-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "CairoLocal";
+  src: url("/fonts/Cairo-Bold.woff2") format("woff2");
+  font-weight: 700 800;
   font-style: normal;
   font-display: swap;
 }
@@ -33,20 +57,19 @@ body {
   color: var(--text-main);
   overflow-x: hidden;
   max-width: 100vw;
-  font-family: var(--font-cairo), "Cairo", system-ui, -apple-system, sans-serif;
+  font-family: "CairoLocal", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
 
 .font-amiri {
-  font-family: "AmiriOffline", var(--font-amiri), "Amiri", Georgia, serif;
+  font-family: "AmiriLocal", Georgia, serif;
 }
 
 .font-cairo {
-  font-family: var(--font-cairo), "Cairo", system-ui, sans-serif;
+  font-family: "CairoLocal", system-ui, sans-serif;
 }
 
-/* Safe-area support for native Android & iOS notches */
 .safe-top {
   padding-top: env(safe-area-inset-top, 0px);
 }
@@ -55,7 +78,6 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Prevent accidental text selection on UI controls */
 button,
 nav,
 [role="button"] {

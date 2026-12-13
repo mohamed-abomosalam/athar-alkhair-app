@@ -135,28 +135,28 @@ export interface MuezzinOption {
 
 export const MUEZZIN_OPTIONS: MuezzinOption[] = [
   {
-    id: "minshawi",
-    name: "الشيخ محمد صديق المنشاوي",
-    location: "صعيد مصر — رحمه الله",
-    audioUrl: "https://www.islamcan.com/audio/adhan/azan3.mp3",
-  },
-  {
     id: "makkah",
-    name: "أذان الحرم المكي",
-    location: "المسجد الحرام",
-    audioUrl: "https://www.islamcan.com/audio/adhan/azan1.mp3",
+    name: "أذان مكة المكرمة",
+    location: "المسجد الحرام — مدمج أوفلاين",
+    audioUrl: "/offline/audio/adhan-makkah.mp3",
   },
   {
     id: "madinah",
     name: "أذان المسجد النبوي",
-    location: "المدينة المنورة",
-    audioUrl: "https://www.islamcan.com/audio/adhan/azan2.mp3",
+    location: "المدينة المنورة — مدمج أوفلاين",
+    audioUrl: "/offline/audio/adhan-madinah.mp3",
   },
   {
-    id: "afasy",
-    name: "الشيخ مشاري راشد العفاسي",
-    location: "تلاوة وأذان هادئ",
-    audioUrl: "https://www.islamcan.com/audio/adhan/azan4.mp3",
+    id: "egypt",
+    name: "الأذان المصري",
+    location: "أذان مصري أصيل — مدمج أوفلاين",
+    audioUrl: "/offline/audio/adhan-egypt.mp3",
+  },
+  {
+    id: "fajr",
+    name: "أذان الفجر",
+    location: "نداء الفجر الخاشع — مدمج أوفلاين",
+    audioUrl: "/offline/audio/adhan-fajr.mp3",
   },
 ];
 

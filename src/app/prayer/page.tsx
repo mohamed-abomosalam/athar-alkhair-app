@@ -97,8 +97,20 @@ export default function PrayerPage() {
   const [nextPrayerLabel, setNextPrayerLabel] = useState<string>("...");
   const [heading, setHeading] = useState<number | null>(null);
 
-  // Adhan Engine
+  // Adhan Engine (persisted offline)
   const [muezzinId, setMuezzinId] = useState(MUEZZIN_OPTIONS[0].id);
+
+  useEffect(() => {
+    const savedVoice = localStorage.getItem("athar_adhan_voice");
+    if (savedVoice && MUEZZIN_OPTIONS.some((m) => m.id === savedVoice)) {
+      setMuezzinId(savedVoice);
+    }
+  }, []);
+
+  const selectMuezzin = (id: string) => {
+    setMuezzinId(id);
+    localStorage.setItem("athar_adhan_voice", id);
+  };
   const [adhanEnabled, setAdhanEnabled] = useState<Record<string, boolean>>({
     Fajr: true,
     Dhuhr: true,
@@ -271,24 +283,15 @@ export default function PrayerPage() {
       MUEZZIN_OPTIONS.find((m) => m.id === muezzinId) ?? MUEZZIN_OPTIONS[0];
 
     try {
-      // Try offline bundled Adhan first or online Muezzin
-      const audio = new Audio("/audio/adhan.mp3");
+      const audio = new Audio(selectedMuezzin.audioUrl);
       audioRef.current = audio;
       audio.onended = () => setPreviewPlaying(false);
       await audio.play();
       setPreviewPlaying(true);
-      toast.success(`تشغيل الأذان (${selectedMuezzin.name})`);
+      toast.success(`تشغيل: ${selectedMuezzin.name}`);
     } catch {
-      try {
-        const audio = new Audio(selectedMuezzin.audioUrl);
-        audioRef.current = audio;
-        audio.onended = () => setPreviewPlaying(false);
-        await audio.play();
-        setPreviewPlaying(true);
-      } catch {
-        setPreviewPlaying(false);
-        toast.info("تعذر تشغيل الصوت تلقائياً.");
-      }
+      setPreviewPlaying(false);
+      toast.info("تعذر تشغيل الصوت تلقائياً.");
     }
   };
 
@@ -475,7 +478,7 @@ export default function PrayerPage() {
             <button
               key={m.id}
               type="button"
-              onClick={() => setMuezzinId(m.id)}
+              onClick={() => selectMuezzin(m.id)}
               className={`text-right rounded-xl border p-3.5 transition-colors cursor-pointer ${
                 muezzinId === m.id
                   ? "border-[#0B3B2E] dark:border-[#10B981] bg-[#0B3B2E]/5 dark:bg-[#10B981]/10"

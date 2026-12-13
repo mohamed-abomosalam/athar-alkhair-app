@@ -19,17 +19,19 @@ import {
   HeartHandshake,
   Sun,
   Moon,
+  Library,
 } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
 import { useTheme } from "./ThemeProvider";
 
 const NAV_ITEMS = [
   { href: "/", label: "الرئيسية", icon: Home },
-  { href: "/blood", label: "بنك الدم المصري", icon: Droplet },
-  { href: "/prayer", label: "مواقيت الصلاة والقبلة", icon: Clock },
   { href: "/quran", label: "المصحف الشريف", icon: BookOpen },
-  { href: "/adhkar", label: "الأذكار والسبحة", icon: Sparkles },
-  { href: "/radio", label: "إذاعة القرآن الكريم", icon: Radio },
+  { href: "/library", label: "المكتبة الإسلامية", icon: Library },
+  { href: "/blood", label: "بنك الدم", icon: Droplet },
+  { href: "/prayer", label: "الصلاة", icon: Clock },
+  { href: "/adhkar", label: "الأذكار", icon: Sparkles },
+  { href: "/radio", label: "الإذاعة", icon: Radio },
   { href: "/about", label: "عن التطبيق", icon: Info },
 ];
 

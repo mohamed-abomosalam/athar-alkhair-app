@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   BookOpen,
   Bookmark,
@@ -17,6 +18,10 @@ import {
   Trash2,
   Loader2,
   SlidersHorizontal,
+  Copy,
+  Share2,
+  X,
+  Volume2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { QURAN_RECITERS, formatSurahMp3Url } from "@/lib/islamic-data";
@@ -63,6 +68,14 @@ const DEFAULT_KHATMAH: KhatmahPart[] = Array.from({ length: 30 }, (_, i) => ({
   status: "available",
 }));
 
+const OFFLINE_BUNDLED_AUDIO = [
+  { id: "offline-fatiha", title: "سورة الفاتحة", src: "/offline/audio/surah-001-fatiha.mp3" },
+  { id: "offline-kursi", title: "آية الكرسي", src: "/offline/audio/ayat-al-kursi.mp3" },
+  { id: "offline-kahf", title: "سورة الكهف", src: "/offline/audio/surah-018-kahf.mp3" },
+  { id: "offline-yasin", title: "سورة يس", src: "/offline/audio/surah-036-yasin.mp3" },
+  { id: "offline-mulk", title: "سورة الملك", src: "/offline/audio/surah-067-mulk.mp3" },
+];
+
 type ReaderTheme = "paper" | "sepia" | "oled";
 
 const READER_THEME_STYLES: Record<ReaderTheme, string> = {
@@ -75,8 +88,9 @@ export default function QuranPage() {
   const { track, isPlaying, playTrack, togglePlay } = useGlobalAudio();
   const [tab, setTab] = useState<"mushaf" | "wird" | "khatmah" | "offline">("mushaf");
 
-  // Offline Quran bundle state
+  // Offline Quran & Tafsir bundle state
   const [surahs, setSurahs] = useState<CompactSurah[]>([]);
+  const [tafsirMap, setTafsirMap] = useState<Record<string, string>>({});
   const [loadingQuran, setLoadingQuran] = useState(true);
 
   // Reader mode & navigation
@@ -89,12 +103,21 @@ export default function QuranPage() {
   const [showControls, setShowControls] = useState<boolean>(false);
   const [bookmarkPage, setBookmarkPage] = useState<number | null>(null);
 
-  // Reciter & audio
+  // Active tapped Ayah for Tafsir Bottom Sheet
+  const [activeAyah, setActiveAyah] = useState<FlatAyah | null>(null);
+
+  // Offline Audio Bar state (with seek bar)
+  const [selectedOfflineTrack, setSelectedOfflineTrack] = useState(OFFLINE_BUNDLED_AUDIO[0]);
+  const [offlinePlaying, setOfflinePlaying] = useState(false);
+  const [audioProgress, setAudioProgress] = useState(0);
+  const [audioDuration, setAudioDuration] = useState(0);
+  const offlineAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Reciter & online/Dexie audio
   const [reciterId, setReciterId] = useState<string>(QURAN_RECITERS[0].id);
   const [downloadingOffline, setDownloadingOffline] = useState(false);
   const [offlineItems, setOfflineItems] = useState<OfflineAudioRecord[]>([]);
 
-  // Swipe gesture ref
   const touchStartX = useRef<number | null>(null);
 
   // Daily Wird state
@@ -141,17 +164,25 @@ export default function QuranPage() {
 
     refreshOfflineList();
 
-    // Load 100% offline bundled Quran JSON
-    fetch("/data/quran.json")
-      .then((res) => res.json())
-      .then((data: CompactSurah[]) => {
-        setSurahs(data);
+    Promise.all([
+      fetch("/offline/quran/uthmani.json").then((r) => r.json()),
+      fetch("/offline/quran/tafseer-muyassar.json").then((r) => r.json()),
+    ])
+      .then(([quranData, tafsirData]) => {
+        setSurahs(quranData as CompactSurah[]);
+        setTafsirMap(tafsirData as Record<string, string>);
         setLoadingQuran(false);
       })
       .catch(() => {
         setLoadingQuran(false);
-        toast.error("تعذر تحميل المصحف المحلي.");
+        toast.error("تعذر تحميل المصحف أو التفسير المحلي.");
       });
+
+    return () => {
+      if (offlineAudioRef.current) {
+        offlineAudioRef.current.pause();
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -180,7 +211,6 @@ export default function QuranPage() {
     loadKhatmah();
   }, []);
 
-  // Flatten ayahs for fast page lookup & instant search
   const allAyahs = useMemo<FlatAyah[]>(() => {
     const list: FlatAyah[] = [];
     for (const s of surahs) {
@@ -237,18 +267,73 @@ export default function QuranPage() {
     if (touchStartX.current === null || readingMode !== "page") return;
     const dx = e.changedTouches[0].clientX - touchStartX.current;
     touchStartX.current = null;
-    // RTL swipe: swiping right-to-left goes previous, left-to-right goes next
-    if (dx > 50) {
-      goNextPage();
-    } else if (dx < -50) {
-      goPrevPage();
+    if (dx > 50) goNextPage();
+    else if (dx < -50) goPrevPage();
+  };
+
+  const saveBookmark = (pageToSave = currentPage) => {
+    setBookmarkPage(pageToSave);
+    localStorage.setItem("athar_mushaf_bookmark", String(pageToSave));
+    toast.success(`تم حفظ علامة التوقف عند صفحة ${pageToSave}`);
+  };
+
+  const handleCopyAyah = async (ayah: FlatAyah) => {
+    const text = `${ayah.t} ﴿${ayah.ns}﴾ — [${ayah.surahName}]`;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("تم نسخ الآية الكريمة.");
+    } catch {
+      toast.error("تعذر النسخ.");
     }
   };
 
-  const saveBookmark = () => {
-    setBookmarkPage(currentPage);
-    localStorage.setItem("athar_mushaf_bookmark", String(currentPage));
-    toast.success(`تم حفظ علامة التوقف عند صفحة ${currentPage}`);
+  const handleShareAyah = async (ayah: FlatAyah) => {
+    const text = `${ayah.t} ﴿${ayah.ns}﴾ — [${ayah.surahName}]\nعبر تطبيق أثر الخير`;
+    if (navigator.share) {
+      await navigator.share({ text }).catch(() => undefined);
+    } else {
+      await handleCopyAyah(ayah);
+    }
+  };
+
+  const toggleBundledOfflineAudio = async (item = selectedOfflineTrack) => {
+    if (!offlineAudioRef.current) {
+      const audio = new Audio(item.src);
+      audio.ontimeupdate = () => {
+        setAudioProgress(audio.currentTime);
+        setAudioDuration(audio.duration || 0);
+      };
+      audio.onended = () => setOfflinePlaying(false);
+      offlineAudioRef.current = audio;
+    }
+
+    const audio = offlineAudioRef.current;
+    if (selectedOfflineTrack.id !== item.id) {
+      setSelectedOfflineTrack(item);
+      audio.src = item.src;
+      audio.load();
+      await audio.play();
+      setOfflinePlaying(true);
+      return;
+    }
+
+    if (offlinePlaying) {
+      audio.pause();
+      setOfflinePlaying(false);
+    } else {
+      if (!audio.src.endsWith(item.src)) {
+        audio.src = item.src;
+      }
+      await audio.play();
+      setOfflinePlaying(true);
+    }
+  };
+
+  const handleSeekOfflineAudio = (val: number) => {
+    if (offlineAudioRef.current) {
+      offlineAudioRef.current.currentTime = val;
+      setAudioProgress(val);
+    }
   };
 
   const handlePlaySurahAudio = async () => {
@@ -407,10 +492,10 @@ export default function QuranPage() {
       <div className="flex flex-col gap-3">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
-            المصحف الشريف (604 صفحة أوفلاين)
+            المصحف الشريف والتفسير الميسر (أوفلاين 100%)
           </h1>
           <p className="text-sm text-stone-600 dark:text-stone-300 mt-1">
-            مصحف بالرسم العثماني كامل مدمج داخل التطبيق للعمل بدون إنترنت مع الورد اليومي والختمة الجماعية
+            اضغط على أي آية لقراءة التفسير الميسر فوراً بدون إنترنت، أو استمع للسور المدمجة
           </p>
         </div>
 
@@ -440,6 +525,54 @@ export default function QuranPage() {
       {/* TAB 1: 604-PAGE OFFLINE MUSHAF READER */}
       {tab === "mushaf" && (
         <div className="space-y-4">
+          {/* Bundled Offline Audio Bar */}
+          <div className="rounded-2xl bg-[#0B3B2E] text-white p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#E2C275]">
+                <Volume2 className="w-4 h-4" strokeWidth={1.5} />
+                <span>مشغل السور المدمجة (يعمل بدون إنترنت)</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {OFFLINE_BUNDLED_AUDIO.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => toggleBundledOfflineAudio(item)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                      selectedOfflineTrack.id === item.id
+                        ? "bg-[#C5A059] text-[#1A1F1C]"
+                        : "bg-white/10 hover:bg-white/20 text-white"
+                    }`}
+                  >
+                    {item.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => toggleBundledOfflineAudio(selectedOfflineTrack)}
+                className="p-2 rounded-xl bg-[#C5A059] text-[#1A1F1C] shrink-0 cursor-pointer"
+                aria-label={offlinePlaying ? "إيقاف" : "تشغيل"}
+              >
+                {offlinePlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={audioDuration || 100}
+                value={audioProgress}
+                onChange={(e) => handleSeekOfflineAudio(Number(e.target.value))}
+                className="flex-1 accent-[#C5A059] cursor-pointer"
+              />
+              <span className="text-[11px] font-mono shrink-0">
+                {selectedOfflineTrack.title}
+              </span>
+            </div>
+          </div>
+
           {/* Navigation & Quick Jump Bar */}
           <div className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -516,7 +649,6 @@ export default function QuranPage() {
               </div>
             )}
 
-            {/* Mode, Bookmark & Audio Actions */}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <div className="inline-flex rounded-xl bg-[#FAF8F5] dark:bg-[#071310] border border-stone-200 dark:border-[#1E3A32] p-1">
                 <button
@@ -545,7 +677,7 @@ export default function QuranPage() {
 
               <button
                 type="button"
-                onClick={saveBookmark}
+                onClick={() => saveBookmark(currentPage)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#C5A059] text-[#1A1F1C] text-xs font-bold px-3.5 min-h-[40px] cursor-pointer"
               >
                 <Bookmark className="w-4 h-4" strokeWidth={1.5} />
@@ -613,7 +745,6 @@ export default function QuranPage() {
               </div>
             )}
 
-            {/* Audio Bar */}
             <div className="pt-2 border-t border-stone-200 dark:border-[#1E3A32] flex flex-wrap items-center gap-2">
               <select
                 value={reciterId}
@@ -633,7 +764,7 @@ export default function QuranPage() {
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] text-xs font-bold px-3.5 py-2 cursor-pointer"
               >
                 {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                <span>استماع للسورة</span>
+                <span>استماع للسورة (بث)</span>
               </button>
 
               <button
@@ -647,7 +778,7 @@ export default function QuranPage() {
                 ) : (
                   <Download className="w-3.5 h-3.5" />
                 )}
-                <span>تحميل الصوت أوفلاين</span>
+                <span>حفظ تلاوة إضافية</span>
               </button>
             </div>
           </div>
@@ -663,7 +794,6 @@ export default function QuranPage() {
               onTouchEnd={handleTouchEnd}
               className={`rounded-3xl border-2 p-5 sm:p-8 shadow-sm transition-colors ${READER_THEME_STYLES[readerTheme]}`}
             >
-              {/* Mushaf Top Header */}
               <div className="flex items-center justify-between text-xs sm:text-sm font-bold pb-4 mb-5 border-b border-current/15">
                 <span>{currentPageSurahName}</span>
                 <span className="px-3 py-1 rounded-full bg-[#C5A059]/20">
@@ -672,13 +802,18 @@ export default function QuranPage() {
                 <span>الجزء {currentPageJuz}</span>
               </div>
 
-              {/* Page Ayahs */}
               <div
-                className="font-amiri text-justify leading-[2.25]"
+                className="font-amiri text-justify leading-[2.3]"
                 style={{ fontSize: `${fontSize}px` }}
               >
                 {pageAyahs.map((ayah) => (
-                  <span key={ayah.n}>
+                  <span
+                    key={ayah.n}
+                    onClick={() => setActiveAyah(ayah)}
+                    className={`cursor-pointer rounded-lg transition-colors hover:bg-[#C5A059]/20 px-0.5 ${
+                      activeAyah?.n === ayah.n ? "bg-[#C5A059]/25" : ""
+                    }`}
+                  >
                     {ayah.ns === 1 && (
                       <span className="block text-center font-cairo text-sm sm:text-base font-bold my-4 py-2 rounded-xl bg-[#C5A059]/15 border border-[#C5A059]/40">
                         {ayah.surahName}
@@ -692,7 +827,6 @@ export default function QuranPage() {
                 ))}
               </div>
 
-              {/* Page Flip Buttons */}
               <div className="mt-8 pt-4 border-t border-current/15 flex items-center justify-between">
                 <button
                   type="button"
@@ -705,7 +839,7 @@ export default function QuranPage() {
                 </button>
 
                 <span className="text-xs opacity-70 hidden sm:inline">
-                  اسحب يميناً أو يساراً لتقليب الصفحات
+                  اضغط على أي آية لعرض التفسير الميسر فوراً
                 </span>
 
                 <button
@@ -729,11 +863,21 @@ export default function QuranPage() {
                     <h2 className="font-amiri text-2xl font-bold">{scrollSurah.name}</h2>
                   </div>
                   <div
-                    className="font-amiri text-justify leading-[2.25]"
+                    className="font-amiri text-justify leading-[2.3]"
                     style={{ fontSize: `${fontSize}px` }}
                   >
                     {scrollSurah.ayahs.map((ayah) => (
-                      <span key={ayah.n}>
+                      <span
+                        key={ayah.n}
+                        onClick={() =>
+                          setActiveAyah({
+                            ...ayah,
+                            surahNumber: scrollSurah.number,
+                            surahName: scrollSurah.name,
+                          })
+                        }
+                        className="cursor-pointer rounded-lg hover:bg-[#C5A059]/20 px-0.5"
+                      >
                         {ayah.t}{" "}
                         <span className="inline-block text-[0.65em] font-cairo text-[#C5A059] mx-1">
                           ﴿{ayah.ns}﴾
@@ -915,12 +1059,12 @@ export default function QuranPage() {
         <div className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-5 sm:p-6 space-y-4">
           <div className="flex items-center gap-2 text-[#0B3B2E] dark:text-[#10B981] font-bold">
             <HardDrive className="w-5 h-5 text-[#C5A059]" strokeWidth={1.5} />
-            <h2>التلاوات المحفوظة للاستماع بدون إنترنت</h2>
+            <h2>التلاوات الإضافية المحفوظة</h2>
           </div>
 
           {offlineItems.length === 0 ? (
             <p className="text-sm text-stone-500 dark:text-stone-400 py-8 text-center">
-              لم تقم بتحميل أي سورة صوتية بعد. من تبويب المصحف اضغط &quot;تحميل الصوت أوفلاين&quot;.
+              السور الأساسية (الفاتحة، الكهف، يس، الملك، آية الكرسي) مدمجة بالفعل أعلى صفحة المصحف.
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -960,6 +1104,84 @@ export default function QuranPage() {
           )}
         </div>
       )}
+
+      {/* TAFSIR AL-MUYASSAR BOTTOM SHEET */}
+      <AnimatePresence>
+        {activeAyah && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setActiveAyah(null)}
+            className="fixed inset-0 z-[90] bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 320, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-6 space-y-4 shadow-2xl max-h-[82vh] overflow-y-auto safe-bottom"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-[#0B3B2E] dark:text-[#10B981] font-bold">
+                  <BookOpen className="w-5 h-5 text-[#C5A059]" strokeWidth={1.5} />
+                  <span>
+                    {activeAyah.surahName} — الآية {activeAyah.ns}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveAyah(null)}
+                  className="p-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-[#163029] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <p className="font-amiri text-xl leading-loose bg-[#FAF8F5] dark:bg-[#071310] p-4 rounded-2xl border border-stone-200 dark:border-[#1E3A32]">
+                {activeAyah.t} ﴿{activeAyah.ns}﴾
+              </p>
+
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-[#C5A059] dark:text-[#E2C275]">
+                  التفسير الميسر (أوفلاين):
+                </p>
+                <p className="text-sm leading-relaxed text-stone-700 dark:text-stone-200">
+                  {tafsirMap[String(activeAyah.n)] || "التفسير غير متوفر لهذه الآية."}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopyAyah(activeAyah)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] text-xs font-bold min-h-[44px] cursor-pointer"
+                >
+                  <Copy className="w-4 h-4" />
+                  <span>نسخ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleShareAyah(activeAyah)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] text-xs font-bold min-h-[44px] cursor-pointer"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>مشاركة</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => saveBookmark(activeAyah.p)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] text-xs font-bold min-h-[44px] cursor-pointer"
+                >
+                  <Bookmark className="w-4 h-4" />
+                  <span>حفظ العلامة</span>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   ArrowLeft,
   Phone,
-  Users,
+  Library,
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { DECEASED_PRAYERS, SADAQAH_DEDICATION_TEXT } from "@/lib/islamic-data";
@@ -21,58 +21,58 @@ import { toast } from "sonner";
 
 const MODULES = [
   {
-    href: "/blood",
-    title: "بنك الدم الخيري (مصر)",
+    href: "/quran",
+    title: "المصحف الشريف والتفسير أوفلاين",
     description:
-      "شبكة متبرعي الدم في جميع محافظات مصر الـ 27 ومراكزها، مع فحص الأهلية الذكي (90 يوماً) وبطاقات الاستغاثة الفورية.",
+      "604 صفحة بالرسم العثماني مع التفسير الميسر لكل آية، وسور صوتية مدمجة للعمل بدون إنترنت.",
+    icon: BookOpen,
+    accent: "text-[#0B3B2E] dark:text-[#10B981] bg-[#0B3B2E]/10 dark:bg-[#10B981]/15",
+    badge: "أوفلاين 100%",
+  },
+  {
+    href: "/library",
+    title: "المكتبة الإسلامية",
+    description:
+      "الأربعون النووية كاملة، أسماء الله الحسنى الـ 99 مع معانيها، وجوامع الدعاء المصنفة بدون إنترنت.",
+    icon: Library,
+    accent: "text-[#C5A059] bg-[#C5A059]/15",
+    badge: "موسوعة متكاملة",
+  },
+  {
+    href: "/blood",
+    title: "بنك الدم الخيري",
+    description:
+      "شبكة متبرعي الدم مع فحص الأهلية الذكي (90 يوماً)، التوافق الطبي، وبطاقات الاستغاثة الفورية.",
     icon: Droplet,
-    accent: "text-[#B91C1C] bg-[#B91C1C]/10",
+    accent: "text-[#B91C1C] dark:text-red-400 bg-[#B91C1C]/10",
     badge: "إنقاذ حياة",
   },
   {
     href: "/prayer",
     title: "مواقيت الصلاة والأذان",
     description:
-      "توقيت الهيئة المصرية العامة للمساحة لجميع المحافظات، عداد تنازلي، اتجاه القبلة، وتنبيهات الأذان بأصوات كبار المؤذنين.",
+      "مواقيت دقيقة، عداد تنازلي، بوصلة القبلة، و4 أصوات أذان مدمجة للعمل بدون إنترنت.",
     icon: Clock,
-    accent: "text-[#0F4C3A] bg-[#0F4C3A]/10",
-    badge: "27 محافظة",
-  },
-  {
-    href: "/quran",
-    title: "القرآن الكريم والختمة الجماعية",
-    description:
-      "تلاوة مريحة بخط أميري واضح، التفسير الميسر لكل آية، مشغل صوتي، وختمة جماعية من 30 جزءاً تُهدى للمتوفين.",
-    icon: BookOpen,
-    accent: "text-[#0F4C3A] bg-[#0F4C3A]/10",
-    badge: "30 جزءاً",
+    accent: "text-[#0B3B2E] dark:text-[#10B981] bg-[#0B3B2E]/10 dark:bg-[#10B981]/15",
+    badge: "أذان أوفلاين",
   },
   {
     href: "/adhkar",
-    title: "الأذكار والمسبحة التفاعلية",
+    title: "الأذكار والمسبحة الإلكترونية",
     description:
-      "أذكار الصباح والمساء والنوم وبعد الصلاة وأدعية للمتوفى مع عداد تسبيح تفاعلي هادئ.",
+      "أذكار الصباح والمساء والنوم وبعد الصلاة والرقية الشرعية مع عداد تسبيح تفاعلي.",
     icon: Sparkles,
     accent: "text-[#C5A059] bg-[#C5A059]/15",
-    badge: "تفاعلي",
+    badge: "حصن المسلم",
   },
   {
     href: "/radio",
     title: "إذاعة القرآن الكريم",
     description:
-      "بث مباشر متواصل لإذاعة القرآن الكريم من القاهرة وإذاعة دولة التلاوة المصرية مع مكتبة تضم 15 قارئاً.",
+      "بث مباشر متواصل لإذاعة القرآن الكريم ودولة التلاوة مع مكتبة تضم 15 قارئاً.",
     icon: Radio,
-    accent: "text-[#0F4C3A] bg-[#0F4C3A]/10",
+    accent: "text-[#0B3B2E] dark:text-[#10B981] bg-[#0B3B2E]/10 dark:bg-[#10B981]/15",
     badge: "بث مباشر",
-  },
-  {
-    href: "/about",
-    title: "عن التطبيق والصدقة الجارية",
-    description:
-      "ميثاق التطبيق المجاني للأبد، إهداء الصدقة الجارية، وبيانات التواصل المباشر مع المطور محمد سلامة.",
-    icon: Users,
-    accent: "text-stone-700 bg-stone-200/70",
-    badge: "لوجه الله",
   },
 ];
 
@@ -87,7 +87,6 @@ export default function HomePage() {
 
   return (
     <div className="space-y-10">
-      {/* Hero Section */}
       <motion.section
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
@@ -96,34 +95,34 @@ export default function HomePage() {
       >
         <div className="flex flex-col lg:flex-row items-center justify-between gap-8">
           <div className="space-y-4 max-w-2xl text-center lg:text-right">
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#0F4C3A]/10 text-[#0F4C3A] px-3.5 py-1.5 text-xs font-bold">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#0B3B2E]/10 dark:bg-[#10B981]/15 text-[#0B3B2E] dark:text-[#10B981] px-3.5 py-1.5 text-xs font-bold">
               <ShieldCheck className="w-4 h-4" strokeWidth={1.5} />
-              <span>مخصص لجمهورية مصر العربية • مجاني 100% وخالٍ من الإعلانات</span>
+              <span>أثر الخير — صدقة جارية • مجاني 100% وخالٍ من الإعلانات</span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#0B3B2E] dark:text-[#10B981] leading-tight">
-              أثر الخير — شريان حياة وصدقة جارية
+              أثر الخير — رفيقك الإيماني والعمل الخيري
             </h1>
 
             <p className="text-sm sm:text-base text-stone-600 dark:text-stone-300 leading-relaxed">
-              منصة مصرية خيرية تجمع بين شبكة التبرع بالدم في الـ 27 محافظة ومراكزها وقراها،
-              ومواقيت الصلاة والأذان، والمصحف الشريف، والختمة الجماعية، والأذكار اليومية.
+              تطبيق شامل مكتفٍ ذاتياً بدون إنترنت: المصحف الشريف بالتفسير الميسر، الأربعون
+              النووية، أسماء الله الحسنى، الأذكار، مواقيت الصلاة والأذان، وشبكة التبرع بالدم.
             </p>
 
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-2">
               <Link
-                href="/blood"
-                className="inline-flex items-center gap-2 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold px-5 py-3 text-sm transition-colors"
+                href="/quran"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] font-bold px-5 min-h-[44px] text-sm transition-opacity hover:opacity-90"
               >
-                <Droplet className="w-4 h-4" strokeWidth={1.5} />
-                <span>ابحث عن متبرع دم أو سجّل الآن</span>
+                <BookOpen className="w-4 h-4" strokeWidth={1.5} />
+                <span>فتح المصحف الشريف</span>
               </Link>
               <Link
-                href="/quran"
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white font-bold px-5 py-3 text-sm transition-colors"
+                href="/blood"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold px-5 min-h-[44px] text-sm transition-colors"
               >
-                <BookOpen className="w-4 h-4 text-[#C5A059]" strokeWidth={1.5} />
-                <span>شارك في الختمة الجماعية</span>
+                <Droplet className="w-4 h-4" strokeWidth={1.5} />
+                <span>بنك الدم الخيري</span>
               </Link>
             </div>
           </div>
@@ -134,21 +133,23 @@ export default function HomePage() {
               {SADAQAH_DEDICATION_TEXT}
             </p>
             <button
+              type="button"
               onClick={handlePray}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-sm font-semibold px-4 py-2.5 transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] text-sm font-semibold px-4 min-h-[44px] transition-opacity hover:opacity-90 cursor-pointer"
             >
-              <Heart className="w-4 h-4 text-[#C5A059]" strokeWidth={1.5} />
+              <Heart className="w-4 h-4 text-[#C5A059] dark:text-[#071310]" strokeWidth={1.5} />
               <span>ادعُ لهما الآن</span>
             </button>
           </div>
         </div>
       </motion.section>
 
-      {/* Core Modules Grid */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl sm:text-2xl font-bold text-stone-900 dark:text-[#F1F5F3]">أقسام المنصة</h2>
-          <span className="text-xs text-stone-500 dark:text-stone-400">خدمة خيرية متكاملة لمصر</span>
+          <h2 className="text-xl sm:text-2xl font-bold">أقسام المنصة</h2>
+          <span className="text-xs text-stone-500 dark:text-stone-400">
+            يعمل أوفلاين بدون إعلانات
+          </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -174,7 +175,7 @@ export default function HomePage() {
                     </span>
                   </div>
 
-                  <h3 className="mt-4 text-lg font-bold text-stone-900 dark:text-[#F1F5F3] group-hover:text-[#0B3B2E] dark:group-hover:text-[#10B981] transition-colors">
+                  <h3 className="mt-4 text-lg font-bold group-hover:text-[#0B3B2E] dark:group-hover:text-[#10B981] transition-colors">
                     {mod.title}
                   </h3>
                   <p className="mt-1.5 text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
@@ -192,21 +193,20 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Quick Developer & Pledge Strip */}
-      <section className="rounded-2xl bg-[#0F4C3A] text-white p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <section className="rounded-2xl bg-[#0B3B2E] text-white p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="space-y-1 text-center sm:text-right">
           <p className="text-sm sm:text-base font-bold">
             تطبيق مجاني 100% وخالٍ من الإعلانات للأبد — لوجه الله تعالى
           </p>
           <p className="text-xs text-stone-200">
-            تطوير: محمد سلامة (Mohamed Salama) • لأي اقتراحات أو دعم فني في مصر
+            تطوير: محمد سلامة (Mohamed Salama) • صدقة جارية
           </p>
         </div>
         <a
           href="https://wa.me/201063864546"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 rounded-xl bg-[#C5A059] hover:bg-[#b58f48] text-[#1C1917] font-bold px-4 py-2.5 text-sm shrink-0 transition-colors"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#C5A059] hover:bg-[#b58f48] text-[#1A1F1C] font-bold px-4 min-h-[44px] text-sm shrink-0 transition-colors"
         >
           <Phone className="w-4 h-4" strokeWidth={1.5} />
           <span dir="ltr">01063864546</span>

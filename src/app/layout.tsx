@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Cairo, Amiri } from "next/font/google";
 import { Toaster } from "sonner";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
@@ -12,24 +11,10 @@ import { GlobalAudioProvider } from "@/components/GlobalAudioProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { NativeDeepLinkListener } from "@/components/NativeDeepLinkListener";
 
-const cairo = Cairo({
-  subsets: ["arabic", "latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-cairo",
-  display: "swap",
-});
-
-const amiri = Amiri({
-  subsets: ["arabic", "latin"],
-  weight: ["400", "700"],
-  variable: "--font-amiri",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
   title: "أثر الخير",
   description:
-    "منصة خيرية مصرية مجانية 100% وخالية من الإعلانات: شبكة التبرع بالدم في 27 محافظة، مواقيت الصلاة والأذان، المصحف الشريف أوفلاين، الأذكار، وإذاعة القرآن الكريم من القاهرة.",
+    "أثر الخير — صدقة جارية: المصحف الشريف والتفسير الميسر أوفلاين، المكتبة الإسلامية، مواقيت الصلاة والأذان، الأذكار، وإذاعة القرآن الكريم، وشبكة التبرع بالدم.",
   manifest: "/manifest.json",
   icons: {
     icon: "/logo.png",
@@ -52,16 +37,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="ar"
-      dir="rtl"
-      suppressHydrationWarning
-      className={`${cairo.variable} ${amiri.variable}`}
-    >
+    <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-screen flex flex-col bg-[#FAF8F5] dark:bg-[#071310] text-[#1A1F1C] dark:text-[#F1F5F3] antialiased overflow-x-hidden transition-colors">
+      <body className="min-h-screen flex flex-col bg-[#FAF8F5] dark:bg-[#071310] text-[#1A1F1C] dark:text-[#F1F5F3] antialiased overflow-x-hidden transition-colors font-cairo">
         <ThemeProvider>
           <GlobalAudioProvider>
             <NativeDeepLinkListener />
