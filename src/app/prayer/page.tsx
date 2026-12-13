@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { EGYPT_GOVERNORATES } from "@/lib/egypt-data";
 import { MUEZZIN_OPTIONS } from "@/lib/islamic-data";
 import { offlineDb, type OfflinePrayerScheduleRecord } from "@/lib/offline-db";
+import { QiblaCompass } from "@/components/QiblaCompass";
 
 interface PrayerTimings {
   Fajr: string;
@@ -525,6 +526,12 @@ export default function PrayerPage() {
           );
         })}
       </div>
+
+      {/* Satellite Qibla Compass */}
+      <QiblaCompass
+        fallbackCoords={coords}
+        locationLabel={selectedGov.name}
+      />
 
       {/* Adhan Engine Settings */}
       <div className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-6 space-y-4">
