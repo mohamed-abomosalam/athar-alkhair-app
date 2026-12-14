@@ -11,6 +11,7 @@ import { GlobalAudioProvider } from "@/components/GlobalAudioProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { NativeDeepLinkListener } from "@/components/NativeDeepLinkListener";
 import { PermissionsModal } from "@/components/PermissionsModal";
+import { OwnerAdminModal } from "@/components/OwnerAdminModal";
 
 export const metadata: Metadata = {
   title: "أثر الخير",
@@ -47,6 +48,7 @@ export default function RootLayout({
           <GlobalAudioProvider>
             <NativeDeepLinkListener />
             <PermissionsModal />
+            <OwnerAdminModal />
             <PwaInstallBanner />
             <WelcomeOnboarding />
             <Navbar />

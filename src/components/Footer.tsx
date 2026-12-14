@@ -59,7 +59,7 @@ export function Footer() {
               تطوير وبرمجة: محمد سلامة (Mohamed Salama)
             </p>
             <p className="text-xs text-stone-600 dark:text-stone-400">
-              مخصص لجمهورية مصر العربية (جميع المحافظات الـ 27 والمراكز والقرى)
+              منصة خيرية إسلامية شاملة تعمل أوفلاين بدون إعلانات
             </p>
           </div>
 
@@ -84,7 +84,7 @@ export function Footer() {
         </div>
 
         <div className="text-center text-xs text-stone-500 dark:text-stone-400">
-          © {new Date().getFullYear()} منصة أثر الخير (V3.0) — صدقة جارية.
+          © {new Date().getFullYear()} منصة أثر الخير (V8.0) — صدقة جارية.
         </div>
       </div>
     </footer>

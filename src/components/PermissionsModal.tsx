@@ -116,6 +116,11 @@ export function PermissionsModal() {
     }
   };
 
+  const requestAllPermissions = async () => {
+    await requestNotifications();
+    await requestLocation();
+  };
+
   return (
     <AnimatePresence>
       {open && (
@@ -214,14 +219,25 @@ export function PermissionsModal() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={closeModal}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 dark:border-[#1E3A32] text-sm font-bold min-h-[44px] cursor-pointer"
-            >
-              <CheckCircle2 className="w-4 h-4 text-[#0B3B2E] dark:text-[#10B981]" />
-              <span>تم — متابعة للتطبيق</span>
-            </button>
+            <div className="space-y-2">
+              {(!notifGranted || !locGranted) && (
+                <button
+                  type="button"
+                  onClick={requestAllPermissions}
+                  className="w-full rounded-xl bg-[#0B4F3B] dark:bg-[#10B981] text-white dark:text-[#090F0D] text-sm font-bold min-h-[44px] cursor-pointer"
+                >
+                  تفعيل جميع الأذونات
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={closeModal}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 dark:border-[#1E3A32] text-sm font-bold min-h-[44px] cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4 text-[#0B3B2E] dark:text-[#10B981]" />
+                <span>تم — متابعة للتطبيق</span>
+              </button>
+            </div>
           </motion.div>
         </motion.div>
       )}

@@ -73,9 +73,9 @@ export function WelcomeOnboarding() {
               <BrandLogo size={74} className="shadow-sm border-[#C5A059]/50" />
 
               <div className="space-y-1">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0F4C3A] bg-[#0F4C3A]/10 px-3 py-1 rounded-full">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0B4F3B] bg-[#0B4F3B]/10 dark:text-[#6EE7B7] dark:bg-[#1A2E27] px-3 py-1 rounded-full">
                   <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  <span>مصر فقط • مجاني 100% وخالٍ من الإعلانات للأبد</span>
+                  <span>أثر الخير — صدقة جارية • مجاني 100% وخالٍ من الإعلانات</span>
                 </span>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0B3B2E] dark:text-[#10B981] pt-1">
                   مرحباً بك في أثر الخير
@@ -87,9 +87,9 @@ export function WelcomeOnboarding() {
                   {SADAQAH_DEDICATION_TEXT}
                 </p>
                 <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
-                  أُنشئ هذا التطبيق ليكون رفيق المسلم اليومي في مصر (القرآن الكريم أوفلاين،
-                  مواقيت الصلاة والأذان، إذاعة القرآن الكريم من القاهرة، الأذكار)، وشريان حياة
-                  لربط المتبرعين بالدم بالمحتاجين في جميع المحافظات الـ 27 والمراكز والقرى.
+                  أُنشئ هذا التطبيق ليكون رفيق المسلم اليومي (القرآن الكريم والتفسير الميسر أوفلاين،
+                  مواقيت الصلاة والأذان، إذاعة القرآن الكريم، الأذكار)، وشريان حياة
+                  لربط المتبرعين بالدم بالمحتاجين في كل مكان.
                 </p>
                 <button
                   type="button"

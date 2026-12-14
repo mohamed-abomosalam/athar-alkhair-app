@@ -27,10 +27,12 @@ interface GlobalAudioContextValue {
   isPlaying: boolean;
   isLoading: boolean;
   volume: number;
+  sleepMinutesLeft: number | null;
   playTrack: (nextTrack: AudioTrack) => Promise<void>;
   togglePlay: () => Promise<void>;
   stopTrack: () => void;
   setVolume: (v: number) => void;
+  setSleepTimer: (minutes: number | null) => void;
 }
 
 const GlobalAudioContext = createContext<GlobalAudioContextValue | null>(null);
@@ -51,6 +53,8 @@ export function GlobalAudioProvider({ children }: { children: ReactNode }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [volume, setVolumeState] = useState(0.9);
+  const [sleepMinutesLeft, setSleepMinutesLeft] = useState<number | null>(null);
+  const sleepIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const cleanupObjectUrl = () => {
     if (objectUrlRef.current) {
@@ -105,11 +109,42 @@ export function GlobalAudioProvider({ children }: { children: ReactNode }) {
       audioRef.current.removeAttribute("src");
       audioRef.current.load();
     }
+    if (sleepIntervalRef.current) {
+      clearInterval(sleepIntervalRef.current);
+      sleepIntervalRef.current = null;
+    }
+    setSleepMinutesLeft(null);
     cleanupObjectUrl();
     setTrack(null);
     setIsPlaying(false);
     setIsLoading(false);
   }, []);
+
+  const setSleepTimer = useCallback(
+    (minutes: number | null) => {
+      if (sleepIntervalRef.current) {
+        clearInterval(sleepIntervalRef.current);
+        sleepIntervalRef.current = null;
+      }
+      if (!minutes) {
+        setSleepMinutesLeft(null);
+        return;
+      }
+      setSleepMinutesLeft(minutes);
+      toast.success(`تم ضبط مؤقت النوم على ${minutes} دقيقة`);
+      let remaining = minutes;
+      sleepIntervalRef.current = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          stopTrack();
+          toast.info("انتهى مؤقت النوم — تم إيقاف الصوت");
+        } else {
+          setSleepMinutesLeft(remaining);
+        }
+      }, 60000);
+    },
+    [stopTrack]
+  );
 
   const playTrack = useCallback(async (nextTrack: AudioTrack) => {
     const audio = audioRef.current;
@@ -163,10 +198,12 @@ export function GlobalAudioProvider({ children }: { children: ReactNode }) {
         isPlaying,
         isLoading,
         volume,
+        sleepMinutesLeft,
         playTrack,
         togglePlay,
         stopTrack,
         setVolume,
+        setSleepTimer,
       }}
     >
       {children}

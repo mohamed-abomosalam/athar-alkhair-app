@@ -9,23 +9,52 @@ create extension if not exists "pgcrypto";
 create table if not exists public.donors (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users(id) on delete cascade,
+  username text,
   email text,
   full_name text not null,
   birth_date date,
   phone text not null,
-  governorate text not null,
+  governorate text not null default '',
   city_village text not null default '',
   blood_type text not null check (blood_type in ('O+','O-','A+','A-','B+','B-','AB+','AB-')),
   last_donation_date date,
   is_paused boolean not null default false,
+  is_available boolean not null default true,
   total_donations integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique(user_id)
 );
 
+create unique index if not exists idx_donors_username_lower
+  on public.donors (lower(username))
+  where username is not null;
+
 create index if not exists idx_donors_gov_blood on public.donors (governorate, blood_type);
 create index if not exists idx_donors_paused on public.donors (is_paused);
+
+-- RPC: Check if a username is available (case-insensitive)
+create or replace function public.check_username_available(p_username text)
+returns boolean
+language sql
+security definer
+as $$
+  select not exists (
+    select 1 from public.donors
+    where lower(username) = lower(trim(p_username))
+  );
+$$;
+
+-- RPC: Resolve email by username for login
+create or replace function public.get_email_by_username(p_username text)
+returns text
+language sql
+security definer
+as $$
+  select email from public.donors
+  where lower(username) = lower(trim(p_username))
+  limit 1;
+$$;
 
 -- 2. Emergency SOS Blood Requests Table
 create table if not exists public.emergency_requests (

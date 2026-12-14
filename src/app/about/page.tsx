@@ -8,6 +8,17 @@ import { DECEASED_PRAYERS, SADAQAH_DEDICATION_TEXT } from "@/lib/islamic-data";
 
 export default function AboutPage() {
   const [prayerIdx, setPrayerIdx] = useState(0);
+  const [vTaps, setVTaps] = useState(0);
+
+  const handleVersionTap = () => {
+    const next = vTaps + 1;
+    if (next >= 7) {
+      setVTaps(0);
+      window.dispatchEvent(new CustomEvent("athar:open-owner-panel"));
+    } else {
+      setVTaps(next);
+    }
+  };
 
   const handlePray = () => {
     const current = DECEASED_PRAYERS[prayerIdx];
@@ -25,7 +36,7 @@ export default function AboutPage() {
         <div>
           <h1 className="text-3xl font-extrabold text-[#0B3B2E] dark:text-[#10B981]">عن منصة أثر الخير</h1>
           <p className="text-sm text-stone-600 dark:text-stone-300 mt-1">
-            منصة خيرية مصرية شاملة — صدقة جارية لوجه الله تعالى
+            أثر الخير — صدقة جارية لوجه الله تعالى
           </p>
         </div>
 
@@ -56,8 +67,7 @@ export default function AboutPage() {
             تطبيق مجاني 100% وخالٍ من الإعلانات للأبد — لوجه الله تعالى
           </p>
           <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
-            صُممت المنصة لتكون خفيفة وسريعة ومخصصة بالكامل لأهلنا في جميع محافظات
-            جمهورية مصر العربية الـ 27 ومراكزها وقراها، دون أي استغلال تجاري أو
+            صُممت المنصة لتكون رفيقاً إيمانياً وإنسانياً متكاملاً يعمل بدون إنترنت، دون أي استغلال تجاري أو
             إعلانات مزعجة.
           </p>
         </div>
@@ -93,6 +103,13 @@ export default function AboutPage() {
               <span>تواصل واتساب</span>
             </a>
           </div>
+          <button
+            type="button"
+            onClick={handleVersionTap}
+            className="text-xs text-stone-400 cursor-default select-none pt-1"
+          >
+            الإصدار V8.0
+          </button>
         </div>
       </div>
     </div>

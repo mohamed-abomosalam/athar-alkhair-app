@@ -24,6 +24,8 @@ import {
   Volume2,
 } from "lucide-react";
 import { toast } from "sonner";
+import html2canvas from "html2canvas";
+import { Capacitor } from "@capacitor/core";
 import { QURAN_RECITERS, formatSurahMp3Url } from "@/lib/islamic-data";
 import { getSupabaseClient } from "@/lib/supabase";
 import { offlineDb, type OfflineAudioRecord } from "@/lib/offline-db";
@@ -100,9 +102,13 @@ export default function QuranPage() {
   const [selectedSurahNum, setSelectedSurahNum] = useState<number>(1);
   const [readerTheme, setReaderTheme] = useState<ReaderTheme>("paper");
   const [fontSize, setFontSize] = useState<number>(26);
+  const [largePrintMode, setLargePrintMode] = useState<boolean>(false);
+  const [immersiveMode, setImmersiveMode] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [showControls, setShowControls] = useState<boolean>(false);
   const [bookmarkPage, setBookmarkPage] = useState<number | null>(null);
+  const [khatmaDaysPlan, setKhatmaDaysPlan] = useState<7 | 15 | 30>(30);
+  const ayahCardRef = useRef<HTMLDivElement>(null);
 
   // Active tapped Ayah for Tafsir Bottom Sheet
   const [activeAyah, setActiveAyah] = useState<FlatAyah | null>(null);
@@ -294,6 +300,40 @@ export default function QuranPage() {
       await navigator.share({ text }).catch(() => undefined);
     } else {
       await handleCopyAyah(ayah);
+    }
+  };
+
+  const handleShareAyahAsCard = async (ayah: FlatAyah) => {
+    if (!ayahCardRef.current) return;
+    try {
+      const canvas = await html2canvas(ayahCardRef.current, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#F8F7F4",
+      });
+      const dataUrl = canvas.toDataURL("image/png");
+      if (Capacitor.isNativePlatform()) {
+        const { Filesystem, Directory } = await import("@capacitor/filesystem");
+        const { Share } = await import("@capacitor/share");
+        const fileName = `athar-ayah-${ayah.surahNumber}-${ayah.ns}.png`;
+        const saved = await Filesystem.writeFile({
+          path: fileName,
+          data: dataUrl.split(",")[1],
+          directory: Directory.Cache,
+        });
+        await Share.share({
+          title: `${ayah.surahName} — آية ${ayah.ns}`,
+          url: saved.uri,
+        });
+      } else {
+        const link = document.createElement("a");
+        link.download = `athar-ayah-${ayah.surahNumber}-${ayah.ns}.png`;
+        link.href = dataUrl;
+        link.click();
+      }
+      toast.success("تم تجهيز بطاقة الآية الفخمة للمشاركة!");
+    } catch {
+      toast.error("تعذر تصدير بطاقة الآية.");
     }
   };
 
@@ -574,7 +614,8 @@ export default function QuranPage() {
             </div>
           </div>
 
-          {/* Navigation & Quick Jump Bar */}
+          {/* Navigation & Quick Jump Bar (hidden in immersive mode) */}
+          {!immersiveMode && (
           <div className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               <select
@@ -736,13 +777,32 @@ export default function QuranPage() {
                   <span className="text-xs font-bold">حجم الخط ({fontSize}px):</span>
                   <input
                     type="range"
-                    min={18}
-                    max={38}
+                    min={16}
+                    max={36}
                     value={fontSize}
-                    onChange={(e) => setFontSize(Number(e.target.value))}
+                    onChange={(e) => {
+                      setLargePrintMode(false);
+                      setFontSize(Number(e.target.value));
+                    }}
                     className="w-28 accent-[#0B3B2E] cursor-pointer"
                   />
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !largePrintMode;
+                    setLargePrintMode(next);
+                    setFontSize(next ? 34 : 24);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                    largePrintMode
+                      ? "bg-[#0B4F3B] text-white border-[#0B4F3B]"
+                      : "border-stone-300 dark:border-[#233830]"
+                  }`}
+                >
+                  وضع القراءة المكبّرة
+                </button>
               </div>
             )}
 
@@ -783,6 +843,7 @@ export default function QuranPage() {
               </button>
             </div>
           </div>
+          )}
 
           {/* Mushaf Frame */}
           {loadingQuran ? (
@@ -793,13 +854,19 @@ export default function QuranPage() {
             <div
               onTouchStart={handleTouchStart}
               onTouchEnd={handleTouchEnd}
+              onDoubleClick={() => setImmersiveMode((v) => !v)}
               className={`rounded-3xl border-2 p-5 sm:p-8 shadow-sm transition-colors ${READER_THEME_STYLES[readerTheme]}`}
             >
               <div className="flex items-center justify-between text-xs sm:text-sm font-bold pb-4 mb-5 border-b border-current/15">
                 <span>{currentPageSurahName}</span>
-                <span className="px-3 py-1 rounded-full bg-[#C5A059]/20">
-                  صفحة {currentPage} من 604
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setImmersiveMode((v) => !v)}
+                  className="px-3 py-1 rounded-full bg-[#C5A059]/20 cursor-pointer"
+                  title="اضغط لإخفاء/إظهار شريط الأدوات"
+                >
+                  صفحة {currentPage} من 604 {immersiveMode ? "• إظهار الأدوات" : ""}
+                </button>
                 <span>الجزء {currentPageJuz}</span>
               </div>
 
@@ -950,6 +1017,26 @@ export default function QuranPage() {
                   )}%`,
                 }}
               />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-200 dark:border-[#233830]">
+            <span className="text-xs font-bold">مُخطّط الختمة الذكي:</span>
+            <div className="flex items-center gap-2">
+              {([7, 15, 30] as const).map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => setKhatmaDaysPlan(days)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                    khatmaDaysPlan === days
+                      ? "bg-[#0B4F3B] text-white"
+                      : "bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830]"
+                  }`}
+                >
+                  ختمة {days} يوماً ({Math.ceil(604 / days)} ص/يوم)
+                </button>
+              ))}
             </div>
           </div>
 
@@ -1161,7 +1248,52 @@ export default function QuranPage() {
                 </p>
               </div>
 
+              {/* Off-screen Luxury Ayah Card for PNG Share */}
+              <div className="overflow-hidden h-0 w-0 pointer-events-none" aria-hidden="true">
+                <div
+                  ref={ayahCardRef}
+                  dir="rtl"
+                  style={{
+                    width: "800px",
+                    padding: "36px",
+                    backgroundColor: "#F8F7F4",
+                    color: "#111827",
+                    fontFamily: "CairoLocal, Cairo, sans-serif",
+                  }}
+                >
+                  <div
+                    style={{
+                      backgroundColor: "#FFFFFF",
+                      border: "4px solid #0B4F3B",
+                      padding: "28px",
+                      textAlign: "center",
+                    }}
+                  >
+                    <div style={{ color: "#B8860B", fontWeight: 800, fontSize: "16px", marginBottom: "14px" }}>
+                      {activeAyah.surahName} — الآية {activeAyah.ns}
+                    </div>
+                    <div style={{ fontFamily: "AmiriLocal, serif", fontSize: "28px", lineHeight: 2, color: "#0B4F3B" }}>
+                      {activeAyah.t} ﴿{activeAyah.ns}﴾
+                    </div>
+                    <div style={{ marginTop: "18px", fontSize: "14px", color: "#4B5563", borderTop: "1px solid #E5E7EB", paddingTop: "12px" }}>
+                      {tafsirMap[String(activeAyah.n)] || ""}
+                    </div>
+                    <div style={{ marginTop: "12px", fontSize: "12px", color: "#B8860B", fontWeight: 700 }}>
+                      تطبيق أثر الخير — صدقة جارية
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => handleShareAyahAsCard(activeAyah)}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B8860B] text-white text-xs font-bold min-h-[44px] cursor-pointer"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>مشاركة كبطاقة فخمة</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => handleCopyAyah(activeAyah)}

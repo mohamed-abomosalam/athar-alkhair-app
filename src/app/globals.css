@@ -34,21 +34,21 @@
 }
 
 :root {
-  --bg-page: #FAF8F5;
+  --bg-page: #F8F7F4;
   --bg-card: #FFFFFF;
-  --accent-primary: #0B3B2E;
-  --accent-gold: #C5A059;
-  --text-main: #1A1F1C;
-  --border-subtle: #E7E5E4;
+  --accent-primary: #0B4F3B;
+  --accent-gold: #B8860B;
+  --text-main: #111827;
+  --border-subtle: #E5E7EB;
 }
 
 .dark {
-  --bg-page: #071310;
-  --bg-card: #0F211C;
+  --bg-page: #090F0D;
+  --bg-card: #121E1A;
   --accent-primary: #10B981;
-  --accent-gold: #E2C275;
-  --text-main: #F1F5F3;
-  --border-subtle: #1E3A32;
+  --accent-gold: #FDE68A;
+  --text-main: #F9FAFB;
+  --border-subtle: #233830;
 }
 
 html,
@@ -86,7 +86,7 @@ nav,
 }
 
 .islamic-pattern-bg {
-  background-image: radial-gradient(rgba(11, 59, 46, 0.06) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(11, 79, 59, 0.06) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
@@ -106,5 +106,5 @@ nav,
   border-radius: 9999px;
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: #1E3A32;
+  background: #233830;
 }

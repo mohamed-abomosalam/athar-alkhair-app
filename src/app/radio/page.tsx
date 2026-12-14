@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Radio, Play, Pause, Volume2, Mic2 } from "lucide-react";
+import { Radio, Play, Pause, Volume2, Mic2, Timer } from "lucide-react";
 import {
   EGYPT_RADIO_STATIONS,
   QURAN_RECITERS,
@@ -22,10 +22,17 @@ const FEATURED_SURAHS = [
 ];
 
 export default function RadioPage() {
-  const { track, isPlaying, volume, playTrack, togglePlay, setVolume } =
-    useGlobalAudio();
+  const {
+    track,
+    isPlaying,
+    volume,
+    sleepMinutesLeft,
+    playTrack,
+    togglePlay,
+    setVolume,
+    setSleepTimer,
+  } = useGlobalAudio();
   const [selectedSurah, setSelectedSurah] = useState(18);
-  const [reciterFilter, setReciterFilter] = useState<"الكل" | "مصر" | "العالم العربي">("الكل");
 
   const handleRadioClick = (station: RadioStation) => {
     if (track?.id === station.id) {
@@ -53,44 +60,61 @@ export default function RadioPage() {
     playTrack({
       id: trackId,
       title: `سورة ${surahName} — ${reciter.name}`,
-      subtitle: `دولة التلاوة (${reciter.origin})`,
+      subtitle: reciter.origin,
       src: formatSurahMp3Url(reciter.mp3Server, selectedSurah),
       kind: "quran",
     });
   };
 
-  const filteredReciters = QURAN_RECITERS.filter((r) =>
-    reciterFilter === "الكل" ? true : r.origin === reciterFilter
-  );
-
   return (
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
-            إذاعة القرآن الكريم من القاهرة
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B4F3B] dark:text-[#10B981]">
+            إذاعة القرآن الكريم
           </h1>
           <p className="text-sm text-stone-600 dark:text-stone-300 mt-1">
             بث مباشر مستمر حتى أثناء تنقلك بين صفحات التطبيق — خالٍ تماماً من الإعلانات
           </p>
         </div>
 
-        <div className="flex items-center gap-2 bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] rounded-xl px-3.5 py-2">
-          <Volume2 className="w-4 h-4 text-[#0F4C3A]" strokeWidth={1.5} />
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={volume}
-            onChange={(e) => setVolume(Number(e.target.value))}
-            aria-label="مستوى الصوت"
-            className="w-24 accent-[#0F4C3A] cursor-pointer"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] rounded-xl px-3 py-2">
+            <Timer className="w-4 h-4 text-[#B8860B] dark:text-[#FDE68A]" strokeWidth={1.5} />
+            <span className="text-xs font-bold">مؤقت النوم:</span>
+            {[15, 30, 60].map((mins) => (
+              <button
+                key={mins}
+                type="button"
+                onClick={() => setSleepTimer(sleepMinutesLeft === mins ? null : mins)}
+                className={`px-2 py-0.5 rounded-lg text-xs font-bold cursor-pointer ${
+                  sleepMinutesLeft === mins
+                    ? "bg-[#0B4F3B] text-white"
+                    : "bg-[#F8F7F4] dark:bg-[#090F0D]"
+                }`}
+              >
+                {mins}د
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] rounded-xl px-3.5 py-2">
+            <Volume2 className="w-4 h-4 text-[#0B4F3B] dark:text-[#10B981]" strokeWidth={1.5} />
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={volume}
+              onChange={(e) => setVolume(Number(e.target.value))}
+              aria-label="مستوى الصوت"
+              className="w-20 accent-[#0B4F3B] cursor-pointer"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Egypt Live Radio Stations */}
+      {/* Live Radio Stations */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {EGYPT_RADIO_STATIONS.map((station) => {
           const active = track?.id === station.id;
@@ -101,22 +125,22 @@ export default function RadioPage() {
               key={station.id}
               className={`rounded-2xl border p-6 flex flex-col justify-between gap-5 transition-colors ${
                 playingThis
-                  ? "bg-[#0B3B2E] text-white border-[#0B3B2E]"
-                  : "bg-white dark:bg-[#0F211C] text-stone-900 dark:text-[#F1F5F3] border-stone-200 dark:border-[#1E3A32]"
+                  ? "bg-[#0B4F3B] text-white border-[#0B4F3B]"
+                  : "bg-white dark:bg-[#121E1A] text-stone-900 dark:text-[#F9FAFB] border-stone-200 dark:border-[#233830]"
               }`}
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div
                     className={`p-2.5 rounded-xl ${
-                      playingThis ? "bg-white/15" : "bg-[#0F4C3A]/10 text-[#0F4C3A]"
+                      playingThis ? "bg-white/15" : "bg-[#0B4F3B]/10 dark:bg-[#1A2E27] text-[#0B4F3B] dark:text-[#6EE7B7]"
                     }`}
                   >
                     <Radio className="w-6 h-6" strokeWidth={1.5} />
                   </div>
 
                   {playingThis ? (
-                    <div className="flex items-center gap-1.5 bg-[#C5A059] text-[#1C1917] px-3 py-1 rounded-full text-xs font-bold">
+                    <div className="flex items-center gap-1.5 bg-[#B8860B] text-white px-3 py-1 rounded-full text-xs font-bold">
                       <span className="flex items-end gap-0.5 h-3">
                         {[0, 1, 2].map((bar) => (
                           <motion.span
@@ -127,14 +151,14 @@ export default function RadioPage() {
                               duration: 0.7,
                               delay: bar * 0.15,
                             }}
-                            className="w-0.5 bg-[#1C1917] rounded-full"
+                            className="w-0.5 bg-white rounded-full"
                           />
                         ))}
                       </span>
                       <span>يبث الآن</span>
                     </div>
                   ) : (
-                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#FAF8F5] border border-stone-200 text-stone-600">
+                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#F8F7F4] dark:bg-[#1A2E27] border border-stone-200 dark:border-[#233830] text-stone-600 dark:text-[#6EE7B7]">
                       {station.subtitle}
                     </span>
                   )}
@@ -143,7 +167,7 @@ export default function RadioPage() {
                 <h2 className="text-xl font-bold pt-1">{station.name}</h2>
                 <p
                   className={`text-xs sm:text-sm leading-relaxed ${
-                    playingThis ? "text-stone-200" : "text-stone-600"
+                    playingThis ? "text-stone-200" : "text-stone-600 dark:text-stone-300"
                   }`}
                 >
                   {station.description}
@@ -153,10 +177,10 @@ export default function RadioPage() {
               <button
                 type="button"
                 onClick={() => handleRadioClick(station)}
-                className={`w-full inline-flex items-center justify-center gap-2 rounded-xl font-bold py-3 text-sm transition-colors cursor-pointer ${
+                className={`w-full inline-flex items-center justify-center gap-2 rounded-xl font-bold min-h-[44px] text-sm transition-colors cursor-pointer ${
                   playingThis
-                    ? "bg-white text-[#0F4C3A] hover:bg-stone-100"
-                    : "bg-[#0F4C3A] text-white hover:bg-[#0B3A2C]"
+                    ? "bg-white text-[#0B4F3B] hover:bg-stone-100"
+                    : "bg-[#0B4F3B] text-white hover:opacity-90"
                 }`}
               >
                 {playingThis ? (
@@ -177,50 +201,33 @@ export default function RadioPage() {
       </div>
 
       {/* 15+ Renowned Reciters Library */}
-      <section className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-5 sm:p-6 space-y-5">
+      <section className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg sm:text-xl font-bold text-[#0F4C3A] flex items-center gap-2">
-              <Mic2 className="w-5 h-5 text-[#C5A059]" strokeWidth={1.5} />
+            <h2 className="text-lg sm:text-xl font-bold text-[#0B4F3B] dark:text-[#10B981] flex items-center gap-2">
+              <Mic2 className="w-5 h-5 text-[#B8860B] dark:text-[#FDE68A]" strokeWidth={1.5} />
               <span>مكتبة كبار القراء ({QURAN_RECITERS.length} قارئاً)</span>
             </h2>
-            <p className="text-xs text-stone-500 mt-0.5">
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
               اختر السورة واضغط على أي قارئ للاستماع المباشر المستمر
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={selectedSurah}
-              onChange={(e) => setSelectedSurah(Number(e.target.value))}
-              className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs sm:text-sm font-semibold"
-            >
-              {FEATURED_SURAHS.map((s) => (
-                <option key={s.number} value={s.number}>
-                  سورة {s.name}
-                </option>
-              ))}
-            </select>
-
-            <div className="inline-flex rounded-xl bg-[#FAF8F5] border border-stone-200 p-1">
-              {(["الكل", "مصر", "العالم العربي"] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setReciterFilter(f)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-                    reciterFilter === f ? "bg-[#0F4C3A] text-white" : "text-stone-600"
-                  }`}
-                >
-                  {f}
-                </button>
-              ))}
-            </div>
-          </div>
+          <select
+            value={selectedSurah}
+            onChange={(e) => setSelectedSurah(Number(e.target.value))}
+            className="rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-xs sm:text-sm font-semibold"
+          >
+            {FEATURED_SURAHS.map((s) => (
+              <option key={s.number} value={s.number}>
+                سورة {s.name}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filteredReciters.map((reciter) => {
+          {QURAN_RECITERS.map((reciter) => {
             const trackId = `reciter-${reciter.id}-${selectedSurah}`;
             const playingThis = track?.id === trackId && isPlaying;
 
@@ -231,15 +238,15 @@ export default function RadioPage() {
                 onClick={() => handleReciterPlay(reciter)}
                 className={`text-right rounded-xl border p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                   playingThis
-                    ? "bg-[#0F4C3A] text-white border-[#0F4C3A]"
-                    : "bg-[#FAF8F5] border-stone-200 hover:border-[#0F4C3A]/40"
+                    ? "bg-[#0B4F3B] text-white border-[#0B4F3B]"
+                    : "bg-[#F8F7F4] dark:bg-[#090F0D] border-stone-200 dark:border-[#233830] hover:border-[#0B4F3B]/40"
                 }`}
               >
                 <div className="min-w-0">
                   <p className="font-bold text-sm truncate">{reciter.name}</p>
                   <p
                     className={`text-[11px] mt-0.5 ${
-                      playingThis ? "text-stone-200" : "text-stone-500"
+                      playingThis ? "text-stone-200" : "text-stone-500 dark:text-stone-400"
                     }`}
                   >
                     {reciter.origin}
@@ -249,8 +256,8 @@ export default function RadioPage() {
                 <div
                   className={`p-2 rounded-xl shrink-0 ${
                     playingThis
-                      ? "bg-[#C5A059] text-[#1C1917]"
-                      : "bg-white border border-stone-200 text-[#0F4C3A]"
+                      ? "bg-[#B8860B] text-white"
+                      : "bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] text-[#0B4F3B] dark:text-[#10B981]"
                   }`}
                 >
                   {playingThis ? (

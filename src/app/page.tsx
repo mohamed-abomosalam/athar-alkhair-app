@@ -16,6 +16,7 @@ import {
   Library,
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { HomeExtras } from "@/components/HomeExtras";
 import { DECEASED_PRAYERS, SADAQAH_DEDICATION_TEXT } from "@/lib/islamic-data";
 import { toast } from "sonner";
 
@@ -193,7 +194,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="rounded-2xl bg-[#0B3B2E] text-white p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <HomeExtras />
+
+      <section className="rounded-2xl bg-[#0B4F3B] text-white p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="space-y-1 text-center sm:text-right">
           <p className="text-sm sm:text-base font-bold">
             تطبيق مجاني 100% وخالٍ من الإعلانات للأبد — لوجه الله تعالى

@@ -147,9 +147,9 @@ export const MUEZZIN_OPTIONS: MuezzinOption[] = [
     audioUrl: "/offline/audio/adhan-madinah.mp3",
   },
   {
-    id: "egypt",
-    name: "الأذان المصري",
-    location: "أذان مصري أصيل — مدمج أوفلاين",
+    id: "classic",
+    name: "الأذان الكلاسيكي الخاشع",
+    location: "أذان أصيل — مدمج أوفلاين",
     audioUrl: "/offline/audio/adhan-egypt.mp3",
   },
   {
@@ -172,10 +172,10 @@ export interface RadioStation {
 export const EGYPT_RADIO_STATIONS: RadioStation[] = [
   {
     id: "cairo-quran",
-    name: "إذاعة القرآن الكريم من القاهرة",
-    subtitle: "البث المباشر — جمهورية مصر العربية",
+    name: "إذاعة القرآن الكريم",
+    subtitle: "البث المباشر المتواصل",
     description:
-      "البث الرسمي المباشر لإذاعة القرآن الكريم المصرية — تلاوات كبار القراء المصريين وبرامج التفسير والفقه على مدار الساعة.",
+      "البث المباشر لإذاعة القرآن الكريم — تلاوات خاشعة وبرامج التفسير والفقه على مدار الساعة بدون إعلانات.",
     streamUrl: "https://stream.radiojar.com/8s5u5tpdtwzuv",
     fallbackUrls: [
       "https://n0a.radiojar.com/8s5u5tpdtwzuv?rj-ttl=5&rj-tok=AAABjK",
@@ -183,11 +183,11 @@ export const EGYPT_RADIO_STATIONS: RadioStation[] = [
     ],
   },
   {
-    id: "egypt-tilawah",
-    name: "إذاعة دولة التلاوة المصرية",
+    id: "tilawah-radio",
+    name: "إذاعة دولة التلاوة",
     subtitle: "تلاوات خاشعة 24 ساعة",
     description:
-      "بث متواصل لأندر وأخشع تلاوات عمالقة دولة التلاوة المصرية: الحصري، المنشاوي، عبدالباسط، مصطفى إسماعيل، والطبلاوي.",
+      "بث متواصل لأخشع التلاوات القرآنية بأصوات كبار القراء: الحصري، المنشاوي، عبدالباسط، مصطفى إسماعيل، والطبلاوي.",
     streamUrl: "https://Qurango.net/radio/mahmoud_khalil_alhussary",
     fallbackUrls: [
       "https://Qurango.net/radio/mohammed_siddiq_alminshawi",
@@ -199,116 +199,114 @@ export const EGYPT_RADIO_STATIONS: RadioStation[] = [
 export interface QuranReciter {
   id: string;
   name: string;
-  origin: "مصر" | "العالم العربي";
+  origin: string;
   edition: string;
   mp3Server: string;
 }
 
 export const QURAN_RECITERS: QuranReciter[] = [
-  // Egypt Legends (8)
   {
     id: "husary",
     name: "محمود خليل الحصري",
-    origin: "مصر",
+    origin: "مرتل متقن",
     edition: "ar.husary",
     mp3Server: "https://server13.mp3quran.net/husr",
   },
   {
     id: "minshawi",
     name: "محمد صديق المنشاوي",
-    origin: "مصر",
+    origin: "تلاوة خاشعة",
     edition: "ar.minshawi",
     mp3Server: "https://server10.mp3quran.net/minsh",
   },
   {
     id: "abdulbasit",
     name: "عبدالباسط عبدالصمد",
-    origin: "مصر",
+    origin: "مرتل",
     edition: "ar.abdulbasitmurattal",
     mp3Server: "https://server7.mp3quran.net/basit",
   },
   {
     id: "mustafa-ismail",
     name: "مصطفى إسماعيل",
-    origin: "مصر",
+    origin: "تلاوة متميزة",
     edition: "ar.husary",
     mp3Server: "https://server8.mp3quran.net/mustafa",
   },
   {
     id: "tablawi",
     name: "محمد محمود الطبلاوي",
-    origin: "مصر",
+    origin: "تلاوة خاشعة",
     edition: "ar.minshawi",
     mp3Server: "https://server12.mp3quran.net/tblawi",
   },
   {
     id: "banna",
     name: "محمود علي البنا",
-    origin: "مصر",
+    origin: "مرتل",
     edition: "ar.husary",
     mp3Server: "https://server8.mp3quran.net/bna",
   },
   {
     id: "refaat",
     name: "محمد رفعت",
-    origin: "مصر",
+    origin: "تراث أصيل",
     edition: "ar.abdulbasitmurattal",
     mp3Server: "https://server14.mp3quran.net/refat",
   },
   {
     id: "naina",
     name: "أحمد نعينع",
-    origin: "مصر",
+    origin: "تلاوة خاشعة",
     edition: "ar.husary",
     mp3Server: "https://server11.mp3quran.net/ahmad_nu",
   },
-  // Top Arab Reciters (7)
   {
     id: "alafasy",
     name: "مشاري راشد العفاسي",
-    origin: "العالم العربي",
+    origin: "تلاوة مرتلة",
     edition: "ar.alafasy",
     mp3Server: "https://server8.mp3quran.net/afs",
   },
   {
     id: "maher",
     name: "ماهر المعيقلي",
-    origin: "العالم العربي",
+    origin: "تلاوة مرتلة",
     edition: "ar.mahermuaiqly",
     mp3Server: "https://server12.mp3quran.net/maher",
   },
   {
     id: "dosari",
     name: "ياسر الدوسري",
-    origin: "العالم العربي",
+    origin: "تلاوة خاشعة",
     edition: "ar.alafasy",
     mp3Server: "https://server11.mp3quran.net/yasser",
   },
   {
     id: "qatami",
     name: "ناصر القطامي",
-    origin: "العالم العربي",
+    origin: "تلاوة خاشعة",
     edition: "ar.alafasy",
     mp3Server: "https://server6.mp3quran.net/qtm",
   },
   {
     id: "ghamdi",
     name: "سعد الغامدي",
-    origin: "العالم العربي",
+    origin: "تلاوة مرتلة",
     edition: "ar.alafasy",
     mp3Server: "https://server7.mp3quran.net/s_gmd",
   },
   {
     id: "abbad",
     name: "فارس عباد",
-    origin: "العالم العربي",
+    origin: "تلاوة مرتلة",
     edition: "ar.alafasy",
     mp3Server: "https://server8.mp3quran.net/frs_a",
   },
   {
     id: "abkar",
     name: "إدريس أبكر",
-    origin: "العالم العربي",
+    origin: "تلاوة خاشعة",
     edition: "ar.alafasy",
     mp3Server: "https://server6.mp3quran.net/abkr",
   },

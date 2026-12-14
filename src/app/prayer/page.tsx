@@ -411,11 +411,11 @@ export default function PrayerPage() {
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
-            مواقيت الصلاة والأذان — مصر
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B4F3B] dark:text-[#10B981]">
+            مواقيت الصلاة والأذان
           </h1>
           <p className="text-sm text-stone-600 dark:text-stone-300 mt-1">
-            توقيت الهيئة المصرية العامة للمساحة (Africa/Cairo) • محفوظ شهرياً للعمل أوفلاين
+            مواقيت دقيقة محفوظة شهرياً للعمل أوفلاين بدون إنترنت
           </p>
         </div>
 
@@ -447,7 +447,7 @@ export default function PrayerPage() {
         <div className="space-y-1.5 text-center md:text-right">
           <div className="inline-flex items-center gap-1.5 text-xs text-[#E2C275] font-bold">
             <MapPin className="w-4 h-4" strokeWidth={1.5} />
-            <span>{selectedGov.name}، مصر</span>
+            <span>{selectedGov.name}</span>
             {isOfflineCached && (
               <span className="inline-flex items-center gap-1 bg-white/10 text-white px-2 py-0.5 rounded-full text-[10px]">
                 <WifiOff className="w-3 h-3" strokeWidth={1.5} />
@@ -597,8 +597,12 @@ export default function PrayerPage() {
             className="inline-flex items-center gap-2 rounded-xl bg-[#C5A059] hover:bg-[#b58f48] text-[#1A1F1C] text-xs sm:text-sm font-bold px-4 min-h-[44px] cursor-pointer"
           >
             <Bell className="w-4 h-4" strokeWidth={1.5} />
-            <span>تجربة صوت الأذان الآن (إشعار تجريبي بعد 5 ثوانٍ)</span>
+            <span>تجربة صوت الأذان الآن (بعد 5 ثوانٍ)</span>
           </button>
+        </div>
+
+        <div className="rounded-xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830] p-3.5 text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+          <strong>تنبيه تحسين البطارية (Battery Optimization):</strong> لضمان عمل صوت الأذان في موعده بدقة حتى عند إغلاق الشاشة، يُنصح باستثناء تطبيق «أثر الخير» من قيود توفير الطاقة في إعدادات البطارية بهاتفك.
         </div>
       </div>
     </div>

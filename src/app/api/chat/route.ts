@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import { BLOOD_TYPES, type BloodType } from "@/lib/egypt-data";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -17,6 +19,29 @@ const SYSTEM_PROMPT = `أنت "مساعد أثر الخير"، مساعد خير
 interface IncomingMsg {
   role: "user" | "assistant";
   text: string;
+}
+
+interface MatchedDonor {
+  id: string;
+  full_name: string;
+  blood_type: string;
+  city_village: string;
+  phone: string;
+}
+
+function getServerSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+  if (!url || !key || url.includes("your-project-id")) return null;
+  return createClient(url, key);
+}
+
+function detectBloodTypeInText(text: string): BloodType | null {
+  const upper = text.toUpperCase();
+  for (const bt of BLOOD_TYPES) {
+    if (upper.includes(bt)) return bt;
+  }
+  return null;
 }
 
 async function callGeminiWithPrompt(
@@ -87,6 +112,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const latestUserText = messages[messages.length - 1]?.text ?? "";
+    const requestedBlood = detectBloodTypeInText(latestUserText);
+    let matchedDonors: MatchedDonor[] = [];
+    let liveDbNote = "";
+
+    if (requestedBlood) {
+      const supabase = getServerSupabase();
+      if (supabase) {
+        const { data } = await supabase
+          .from("donors")
+          .select("id, full_name, blood_type, city_village, phone")
+          .eq("blood_type", requestedBlood)
+          .eq("is_paused", false)
+          .limit(4);
+
+        if (data && data.length > 0) {
+          matchedDonors = data as MatchedDonor[];
+          liveDbNote = `\n\nبيانات حية من قاعدة بيانات بنك الدم: يوجد ${matchedDonors.length} متبرع متاح حالياً لفصيلة ${requestedBlood} في مناطق: ${matchedDonors
+            .map((d) => d.city_village || "متاح")
+            .join("، ")}. أخبر المستخدم أنه يمكنه التواصل معهم مباشرة من البطاقات الظاهرة أسفل الرسالة.`;
+        }
+      }
+    }
+
     const keys = [
       process.env.GEMINI_API_KEY_PRIMARY ?? "",
       process.env.GEMINI_API_KEY_BACKUP ?? "",
@@ -94,16 +143,17 @@ export async function POST(req: NextRequest) {
 
     const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
 
-    const activeSystemPrompt = body.specialContext
-      ? `${SYSTEM_PROMPT}\n\nتوجيه خاص لهذه الرسالة فقط: أجب برد عربي دافئ وراقٍ ومحترم يؤكد أنه نعم وبكل تأكيد يستطيعان بناء علاقة رائعة وناجحة جداً قائمة على الصدق والاحترام والتفاهم المتبادل، وأن إتاحة الفرصة بقلب صادق قد تكون بداية واحدة من أنجح وأجمل العلاقات. اجعل الصياغة طبيعية ولطيفة وغير متكلفة.`
-      : SYSTEM_PROMPT;
+    let activeSystemPrompt = SYSTEM_PROMPT + liveDbNote;
+    if (body.specialContext) {
+      activeSystemPrompt += `\n\nتوجيه خاص لهذه الرسالة فقط: أجب برد عربي دافئ وراقٍ ومحترم يؤكد أنه نعم وبكل تأكيد يستطيعان بناء علاقة رائعة وناجحة جداً قائمة على الصدق والاحترام والتفاهم المتبادل، وأن إتاحة الفرصة بقلب صادق قد تكون بداية واحدة من أنجح وأجمل العلاقات. اجعل الصياغة طبيعية ولطيفة وغير متكلفة.`;
+    }
 
     for (const key of keys) {
       for (const model of models) {
         try {
           const reply = await callGeminiWithPrompt(key, model, messages, activeSystemPrompt);
           return NextResponse.json(
-            { reply, model, offline: false },
+            { reply, model, offline: false, matchedDonors },
             { status: 200, headers: CORS_HEADERS }
           );
         } catch {
@@ -113,7 +163,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { error: "AI service unavailable" },
+      { error: "AI service unavailable", matchedDonors },
       { status: 503, headers: CORS_HEADERS }
     );
   } catch {

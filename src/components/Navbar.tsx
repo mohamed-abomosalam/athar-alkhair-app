@@ -20,18 +20,21 @@ import {
   Sun,
   Moon,
   Library,
+  LogOut,
 } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
 import { useTheme } from "./ThemeProvider";
+import { getSupabaseClient } from "@/lib/supabase";
+import { toast } from "sonner";
 
 const NAV_ITEMS = [
   { href: "/", label: "الرئيسية", icon: Home },
   { href: "/quran", label: "المصحف الشريف", icon: BookOpen },
   { href: "/library", label: "المكتبة الإسلامية", icon: Library },
-  { href: "/blood", label: "بنك الدم", icon: Droplet },
-  { href: "/prayer", label: "الصلاة", icon: Clock },
+  { href: "/blood", label: "بنك الدم الخيري", icon: Droplet },
+  { href: "/prayer", label: "الصلاة والقبلة", icon: Clock },
   { href: "/adhkar", label: "الأذكار", icon: Sparkles },
-  { href: "/radio", label: "الإذاعة", icon: Radio },
+  { href: "/radio", label: "إذاعة القرآن", icon: Radio },
   { href: "/about", label: "عن التطبيق", icon: Info },
 ];
 
@@ -40,10 +43,43 @@ export function Navbar() {
   const { theme, toggleTheme } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [versionTapCount, setVersionTapCount] = useState(0);
 
   useEffect(() => {
     setMounted(true);
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => {
+      setIsSignedIn(Boolean(data.session));
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_ev, session) => {
+      setIsSignedIn(Boolean(session));
+    });
+    return () => sub.subscription.unsubscribe();
   }, []);
+
+  const handleLogout = async () => {
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    localStorage.removeItem("athar_my_donor_profile");
+    setIsSignedIn(false);
+    setDrawerOpen(false);
+    toast.success("تم تسجيل الخروج بنجاح");
+  };
+
+  const handleVersionTap = () => {
+    const next = versionTapCount + 1;
+    if (next >= 7) {
+      setVersionTapCount(0);
+      setDrawerOpen(false);
+      window.dispatchEvent(new CustomEvent("athar:open-owner-panel"));
+    } else {
+      setVersionTapCount(next);
+    }
+  };
 
   // Auto-close drawer on route change
   useEffect(() => {
@@ -94,7 +130,7 @@ export function Navbar() {
               أثر الخير
             </span>
             <span className="block text-[11px] text-stone-500 dark:text-stone-400 leading-tight">
-              صدقة جارية — مصر
+              صدقة جارية
             </span>
           </div>
         </Link>
@@ -181,7 +217,7 @@ export function Navbar() {
                             أثر الخير
                           </span>
                           <span className="block text-[11px] text-stone-500 dark:text-stone-400">
-                            مصر فقط
+                            صدقة جارية
                           </span>
                         </div>
                       </div>
@@ -258,10 +294,24 @@ export function Navbar() {
                     </div>
                   </div>
 
-                  <div className="rounded-xl bg-[#FAF8F5] dark:bg-[#071310] border border-stone-200 dark:border-[#1E3A32] p-3.5 text-center space-y-1 mt-6">
-                    <p className="text-[11px] font-bold text-[#0B3B2E] dark:text-[#10B981]">
-                      الإصدار V3.0
-                    </p>
+                  <div className="rounded-xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830] p-3.5 text-center space-y-2 mt-6">
+                    {isSignedIn && (
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#B91C1C]/10 text-[#B91C1C] text-xs font-bold py-2 cursor-pointer"
+                      >
+                        <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        <span>تسجيل الخروج</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleVersionTap}
+                      className="text-[11px] font-bold text-[#0B4F3B] dark:text-[#10B981] cursor-default select-none"
+                    >
+                      الإصدار V8.0
+                    </button>
                     <p className="text-xs text-stone-600 dark:text-stone-300">
                       صدقة جارية مجانية 100% وخالية من الإعلانات
                     </p>
