@@ -108,7 +108,7 @@ export default function AboutPage() {
             onClick={handleVersionTap}
             className="text-xs text-stone-400 cursor-default select-none pt-1"
           >
-            الإصدار V8.0
+            الإصدار V9.0
           </button>
         </div>
       </div>

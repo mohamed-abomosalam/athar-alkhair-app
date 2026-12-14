@@ -36,6 +36,17 @@ function getServerSupabase() {
   return createClient(url, key);
 }
 
+interface MatchedSurplus {
+  id: string;
+  title: string;
+  city: string;
+  contact_phone: string;
+  category: string;
+}
+
+function detectSurplusQuery(text: string): boolean {
+  return /كرسي|اكسجين|أكسجين|جهاز|دواء|ادويه|أدوية|كتب|سرير|فائض|عكاز/.test(text);
+}
 function detectBloodTypeInText(text: string): BloodType | null {
   const upper = text.toUpperCase();
   for (const bt of BLOOD_TYPES) {
@@ -114,25 +125,40 @@ export async function POST(req: NextRequest) {
 
     const latestUserText = messages[messages.length - 1]?.text ?? "";
     const requestedBlood = detectBloodTypeInText(latestUserText);
+    const wantsSurplus = detectSurplusQuery(latestUserText);
     let matchedDonors: MatchedDonor[] = [];
+    let matchedSurplus: MatchedSurplus[] = [];
     let liveDbNote = "";
 
-    if (requestedBlood) {
-      const supabase = getServerSupabase();
-      if (supabase) {
-        const { data } = await supabase
-          .from("donors")
-          .select("id, full_name, blood_type, city_village, phone")
-          .eq("blood_type", requestedBlood)
-          .eq("is_paused", false)
-          .limit(4);
+    const supabase = getServerSupabase();
+    if (requestedBlood && supabase) {
+      const { data } = await supabase
+        .from("donors")
+        .select("id, full_name, blood_type, city_village, phone")
+        .eq("blood_type", requestedBlood)
+        .eq("is_paused", false)
+        .limit(4);
 
-        if (data && data.length > 0) {
-          matchedDonors = data as MatchedDonor[];
-          liveDbNote = `\n\nبيانات حية من قاعدة بيانات بنك الدم: يوجد ${matchedDonors.length} متبرع متاح حالياً لفصيلة ${requestedBlood} في مناطق: ${matchedDonors
-            .map((d) => d.city_village || "متاح")
-            .join("، ")}. أخبر المستخدم أنه يمكنه التواصل معهم مباشرة من البطاقات الظاهرة أسفل الرسالة.`;
-        }
+      if (data && data.length > 0) {
+        matchedDonors = data as MatchedDonor[];
+        liveDbNote += `\n\nبيانات حية من قاعدة بيانات بنك الدم: يوجد ${matchedDonors.length} متبرع متاح حالياً لفصيلة ${requestedBlood} في مناطق: ${matchedDonors
+          .map((d) => d.city_village || "متاح")
+          .join("، ")}. أخبر المستخدم أنه يمكنه التواصل معهم مباشرة من البطاقات الظاهرة أسفل الرسالة.`;
+      }
+    }
+
+    if (wantsSurplus && supabase) {
+      const { data } = await supabase
+        .from("surplus_items")
+        .select("id, title, city, contact_phone, category")
+        .eq("status", "available")
+        .limit(4);
+
+      if (data && data.length > 0) {
+        matchedSurplus = data as MatchedSurplus[];
+        liveDbNote += `\n\nبيانات حية من بوابة الخير الصامت (الفائض): يتوفر ${matchedSurplus.length} عنصر مجاني: ${matchedSurplus
+          .map((s) => `${s.title} (${s.city})`)
+          .join("، ")}. وجّه المستخدم للتواصل عبر البطاقات الظاهرة.`;
       }
     }
 
@@ -153,7 +179,7 @@ export async function POST(req: NextRequest) {
         try {
           const reply = await callGeminiWithPrompt(key, model, messages, activeSystemPrompt);
           return NextResponse.json(
-            { reply, model, offline: false, matchedDonors },
+            { reply, model, offline: false, matchedDonors, matchedSurplus },
             { status: 200, headers: CORS_HEADERS }
           );
         } catch {
@@ -163,7 +189,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { error: "AI service unavailable", matchedDonors },
+      { error: "AI service unavailable", matchedDonors, matchedSurplus },
       { status: 503, headers: CORS_HEADERS }
     );
   } catch {

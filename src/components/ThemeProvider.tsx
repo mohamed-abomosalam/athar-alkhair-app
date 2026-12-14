@@ -34,7 +34,7 @@ async function syncNativeStatusBar(nextTheme: AppTheme) {
     const { StatusBar, Style } = await import("@capacitor/status-bar");
     await StatusBar.setOverlaysWebView({ overlay: false });
     await StatusBar.setBackgroundColor({
-      color: nextTheme === "dark" ? "#090F0D" : "#0B4F3B",
+      color: nextTheme === "dark" ? "#090F0D" : "#F8F7F4",
     });
     await StatusBar.setStyle({
       style: nextTheme === "dark" ? Style.Dark : Style.Light,

@@ -25,12 +25,20 @@ interface MatchedDonorCard {
   phone: string;
 }
 
+interface MatchedSurplusCard {
+  id: string;
+  title: string;
+  city: string;
+  contact_phone: string;
+}
+
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
   isOffline?: boolean;
   matchedDonors?: MatchedDonorCard[];
+  matchedSurplus?: MatchedSurplusCard[];
 }
 
 const SUGGESTED_QUESTIONS = [
@@ -87,6 +95,7 @@ export function KhairAssistant() {
     try {
       let replyText = "";
       let matchedDonors: MatchedDonorCard[] = [];
+      let matchedSurplus: MatchedSurplusCard[] = [];
 
       if (Capacitor.isNativePlatform()) {
         const response = await CapacitorHttp.post({
@@ -101,9 +110,11 @@ export function KhairAssistant() {
           const data = response.data as {
             reply?: string;
             matchedDonors?: MatchedDonorCard[];
+            matchedSurplus?: MatchedSurplusCard[];
           };
           if (data?.reply) replyText = data.reply;
           if (data?.matchedDonors) matchedDonors = data.matchedDonors;
+          if (data?.matchedSurplus) matchedSurplus = data.matchedSurplus;
         }
       } else {
         const controller = new AbortController();
@@ -119,9 +130,11 @@ export function KhairAssistant() {
             const data = (await res.json()) as {
               reply?: string;
               matchedDonors?: MatchedDonorCard[];
+              matchedSurplus?: MatchedSurplusCard[];
             };
             if (data.reply) replyText = data.reply;
             if (data.matchedDonors) matchedDonors = data.matchedDonors;
+            if (data.matchedSurplus) matchedSurplus = data.matchedSurplus;
           }
         } finally {
           clearTimeout(timeoutId);
@@ -137,6 +150,7 @@ export function KhairAssistant() {
             text: replyText,
             isOffline: false,
             matchedDonors,
+            matchedSurplus,
           },
         ]);
       } else {
@@ -163,7 +177,7 @@ export function KhairAssistant() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label="مساعد أثر الخير الذكي"
-        className="fixed bottom-20 lg:bottom-6 left-4 z-40 inline-flex items-center gap-2 rounded-full bg-[#0B4F3B] dark:bg-[#10B981] text-white dark:text-[#090F0D] shadow-lg border border-[#B8860B]/40 px-4 py-3 text-sm font-semibold transition-transform active:scale-95 cursor-pointer"
+        className="fixed bottom-20 left-4 z-40 inline-flex items-center gap-2 rounded-full bg-[#0B4F3B] dark:bg-[#10B981] text-white dark:text-[#090F0D] shadow-lg border border-[#B8860B]/40 px-4 py-3 text-sm font-semibold transition-transform active:scale-95 cursor-pointer"
       >
         <MessageSquareHeart className="w-5 h-5 text-[#FDE68A] dark:text-[#090F0D]" strokeWidth={1.5} />
         <span className="hidden sm:inline">مساعد الخير</span>
@@ -176,7 +190,7 @@ export function KhairAssistant() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.96 }}
             transition={{ duration: 0.2 }}
-            className="fixed bottom-36 lg:bottom-20 left-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] shadow-2xl overflow-hidden flex flex-col max-h-[72vh]"
+            className="fixed bottom-36 left-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] shadow-2xl overflow-hidden flex flex-col max-h-[72vh]"
           >
             <div className="bg-[#0B4F3B] text-white px-4 py-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -258,6 +272,45 @@ export function KhairAssistant() {
                       >
                         <Droplet className="w-3.5 h-3.5" />
                         <span>الانتقال إلى بنك الدم الخيري</span>
+                      </Link>
+                    </div>
+                  )}
+
+                  {msg.matchedSurplus && msg.matchedSurplus.length > 0 && (
+                    <div className="w-full space-y-2 mt-2">
+                      {msg.matchedSurplus.map((s) => (
+                        <div
+                          key={s.id}
+                          className="rounded-xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-2.5 text-xs space-y-1.5"
+                        >
+                          <p className="font-bold">{s.title}</p>
+                          <p className="text-[11px] opacity-75">{s.city}</p>
+                          <div className="flex items-center gap-1.5">
+                            <a
+                              href={toEgyptTelLink(s.contact_phone)}
+                              className="flex-1 inline-flex items-center justify-center gap-1 bg-[#0B4F3B] text-white rounded-lg py-1.5 font-bold"
+                            >
+                              <Phone className="w-3 h-3" />
+                              <span>اتصال</span>
+                            </a>
+                            <a
+                              href={toEgyptWhatsAppLink(s.contact_phone, `بخصوص: ${s.title}`)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex-1 inline-flex items-center justify-center gap-1 border border-stone-300 dark:border-[#233830] rounded-lg py-1.5 font-bold"
+                            >
+                              <MessageCircle className="w-3 h-3 text-[#0B4F3B]" />
+                              <span>واتساب</span>
+                            </a>
+                          </div>
+                        </div>
+                      ))}
+                      <Link
+                        href="/surplus"
+                        onClick={() => setOpen(false)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B8860B] text-white text-xs font-bold py-2"
+                      >
+                        <span>فتح بوابة الخير الصامت</span>
                       </Link>
                     </div>
                   )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import {
   Clock,
   Compass,
@@ -13,7 +13,18 @@ import {
   Square,
   LocateFixed,
   WifiOff,
+  Shield,
 } from "lucide-react";
+
+interface KhushuShieldPluginInterface {
+  checkDndPermission: () => Promise<{ granted: boolean }>;
+  openDndSettings: () => Promise<void>;
+  scheduleShield: (opts: {
+    windows: Array<{ startAt: number; endAt: number }>;
+  }) => Promise<{ scheduled: number }>;
+}
+
+const KhushuShield = registerPlugin<KhushuShieldPluginInterface>("KhushuShield");
 import { toast } from "sonner";
 import { EGYPT_GOVERNORATES } from "@/lib/egypt-data";
 import { MUEZZIN_OPTIONS } from "@/lib/islamic-data";
@@ -102,12 +113,61 @@ export default function PrayerPage() {
   // Adhan Engine (persisted offline)
   const [muezzinId, setMuezzinId] = useState(MUEZZIN_OPTIONS[0].id);
 
+  // Auto-Khushu Prayer Shield state
+  const [khushuEnabled, setKhushuEnabled] = useState(false);
+  const [khushuDuration, setKhushuDuration] = useState<15 | 20 | 30>(20);
+  const [dndGranted, setDndGranted] = useState(false);
+
   useEffect(() => {
     const savedVoice = localStorage.getItem("athar_adhan_voice");
     if (savedVoice && MUEZZIN_OPTIONS.some((m) => m.id === savedVoice)) {
       setMuezzinId(savedVoice);
     }
+    const savedKhushu = localStorage.getItem("athar_khushu_enabled") === "1";
+    setKhushuEnabled(savedKhushu);
+    const savedDur = Number(localStorage.getItem("athar_khushu_duration") || "20");
+    if (savedDur === 15 || savedDur === 20 || savedDur === 30) {
+      setKhushuDuration(savedDur);
+    }
+    if (Capacitor.isNativePlatform()) {
+      KhushuShield.checkDndPermission()
+        .then((res) => setDndGranted(res.granted))
+        .catch(() => undefined);
+    }
   }, []);
+
+  const handleToggleKhushu = async () => {
+    const next = !khushuEnabled;
+    if (next && Capacitor.isNativePlatform()) {
+      try {
+        const perm = await KhushuShield.checkDndPermission();
+        setDndGranted(perm.granted);
+        if (!perm.granted) {
+          await KhushuShield.openDndSettings();
+          toast.info("يرجى منح إذن «عدم الإزعاج» ثم تفعيل درع الخشوع.");
+          return;
+        }
+        if (timings) {
+          const windows = PRAYER_NAMES.filter((p) => p.isAdhan).map((p) => {
+            const [hh, mm] = timings[p.key].split(" ")[0].split(":").map(Number);
+            const at = new Date();
+            at.setHours(hh, mm, 0, 0);
+            if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1);
+            return {
+              startAt: at.getTime() - 5 * 60 * 1000,
+              endAt: at.getTime() + khushuDuration * 60 * 1000,
+            };
+          });
+          await KhushuShield.scheduleShield({ windows });
+        }
+      } catch {
+        // ignore
+      }
+    }
+    setKhushuEnabled(next);
+    localStorage.setItem("athar_khushu_enabled", next ? "1" : "0");
+    toast.success(next ? "تم تفعيل درع الخشوع التلقائي!" : "تم إيقاف درع الخشوع.");
+  };
 
   const selectMuezzin = (id: string) => {
     setMuezzinId(id);
@@ -604,6 +664,70 @@ export default function PrayerPage() {
         <div className="rounded-xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830] p-3.5 text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
           <strong>تنبيه تحسين البطارية (Battery Optimization):</strong> لضمان عمل صوت الأذان في موعده بدقة حتى عند إغلاق الشاشة، يُنصح باستثناء تطبيق «أثر الخير» من قيود توفير الطاقة في إعدادات البطارية بهاتفك.
         </div>
+      </div>
+
+      {/* Auto-Khushu Prayer Shield Card */}
+      <div className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-[#0B4F3B] dark:text-[#10B981] flex items-center gap-2">
+              <Shield className="w-5 h-5 text-[#B8860B]" strokeWidth={1.5} />
+              <span>درع الخشوع التلقائي</span>
+            </h2>
+            <p className="text-xs text-stone-600 dark:text-stone-300">
+              يصمّت الهاتف تلقائياً قبل الصلاة بـ 5 دقائق ويعيد الصوت بعد انتهاء الصلاة
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleToggleKhushu}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 cursor-pointer ${
+              khushuEnabled
+                ? "bg-[#0B4F3B] text-white"
+                : "bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-300 dark:border-[#233830]"
+            }`}
+          >
+            {khushuEnabled ? "مفعّل ✓" : "تفعيل"}
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-bold">مدة الصمت بعد الأذان:</span>
+          <div className="flex gap-1.5">
+            {([15, 20, 30] as const).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => {
+                  setKhushuDuration(d);
+                  localStorage.setItem("athar_khushu_duration", String(d));
+                }}
+                className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
+                  khushuDuration === d
+                    ? "bg-[#0B4F3B] text-white"
+                    : "bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830]"
+                }`}
+              >
+                {d} دقيقة
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {!Capacitor.isNativePlatform() ? (
+          <p className="text-[11px] text-stone-500 dark:text-stone-400">
+            ملاحظة: يعمل تلقائياً على تطبيق أندرويد.
+          </p>
+        ) : !dndGranted ? (
+          <button
+            type="button"
+            onClick={() => KhushuShield.openDndSettings()}
+            className="w-full rounded-xl border border-[#B8860B] text-xs font-bold py-2 cursor-pointer"
+          >
+            منح إذن «عدم الإزعاج» في إعدادات أندرويد
+          </button>
+        ) : null}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BookOpen,
@@ -22,10 +23,13 @@ import {
   Share2,
   X,
   Volume2,
+  Mic,
+  Square,
+  Eye,
 } from "lucide-react";
 import { toast } from "sonner";
 import html2canvas from "html2canvas";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { QURAN_RECITERS, formatSurahMp3Url } from "@/lib/islamic-data";
 import { getSupabaseClient } from "@/lib/supabase";
 import { offlineDb, type OfflineAudioRecord } from "@/lib/offline-db";
@@ -87,7 +91,12 @@ const READER_THEME_STYLES: Record<ReaderTheme, string> = {
   oled: "bg-[#050505] text-[#F1F5F3] border-[#1E3A32]",
 };
 
-export default function QuranPage() {
+function QuranContent() {
+  const searchParams = useSearchParams();
+  const paramPage = searchParams.get("page");
+  const khatmaRoomParam = searchParams.get("khatmaRoom");
+  const khatmaJuzParam = searchParams.get("juz");
+
   const { track, isPlaying, playTrack, togglePlay } = useGlobalAudio();
   const [tab, setTab] = useState<"mushaf" | "wird" | "khatmah" | "offline">("mushaf");
 
@@ -109,6 +118,18 @@ export default function QuranPage() {
   const [bookmarkPage, setBookmarkPage] = useState<number | null>(null);
   const [khatmaDaysPlan, setKhatmaDaysPlan] = useState<7 | 15 | 30>(30);
   const ayahCardRef = useRef<HTMLDivElement>(null);
+
+  // Smart Hifz & Recitation Coach state
+  const [hifzMode, setHifzMode] = useState(false);
+  const [revealedCount, setRevealedCount] = useState(0);
+  const [hifzWordsResult, setHifzWordsResult] = useState<
+    Array<{ word: string; status: "correct" | "missed" | "mistake" }>
+  >([]);
+  const [hifzFeedback, setHifzFeedback] = useState("");
+  const [isRecordingHifz, setIsRecordingHifz] = useState(false);
+  const [checkingHifz, setCheckingHifz] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
 
   // Active tapped Ayah for Tafsir Bottom Sheet
   const [activeAyah, setActiveAyah] = useState<FlatAyah | null>(null);
@@ -151,12 +172,19 @@ export default function QuranPage() {
   };
 
   useEffect(() => {
-    const savedPage = localStorage.getItem("athar_mushaf_bookmark");
-    if (savedPage) {
-      const p = Number(savedPage);
-      if (p >= 1 && p <= 604) {
-        setBookmarkPage(p);
-        setCurrentPage(p);
+    if (paramPage) {
+      const pNum = Number(paramPage);
+      if (pNum >= 1 && pNum <= 604) {
+        setCurrentPage(pNum);
+      }
+    } else {
+      const savedPage = localStorage.getItem("athar_mushaf_bookmark");
+      if (savedPage) {
+        const p = Number(savedPage);
+        if (p >= 1 && p <= 604) {
+          setBookmarkPage(p);
+          setCurrentPage(p);
+        }
       }
     }
 
@@ -526,6 +554,109 @@ export default function QuranPage() {
     );
   };
 
+  const completeKhatmaRoomJuz = async () => {
+    if (!khatmaRoomParam || !khatmaJuzParam) return;
+    const juzNum = Number(khatmaJuzParam);
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      const { data: roomData } = await supabase
+        .from("khatma_rooms")
+        .select("id")
+        .eq("room_code", khatmaRoomParam)
+        .maybeSingle();
+      if (roomData) {
+        await supabase
+          .from("khatma_juz")
+          .update({ status: "completed", updated_at: new Date().toISOString() })
+          .eq("room_id", roomData.id)
+          .eq("juz_number", juzNum);
+      }
+    }
+    toast.success(`تقبل الله منك! تم إتمام الجزء ${juzNum} في غرفة الختمة`);
+  };
+
+  const pageWords = useMemo(
+    () => pageAyahs.flatMap((a) => a.t.split(/\s+/).filter(Boolean)),
+    [pageAyahs]
+  );
+
+  const startOrStopHifzRecitation = async () => {
+    if (isRecordingHifz && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setIsRecordingHifz(false);
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast.info("الميكروفون غير متاح — يمكنك استخدام زر «تلميح الكلمة التالية» للمراجعة الذاتية.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        setCheckingHifz(true);
+        try {
+          const base64 = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(String(reader.result).split(",")[1] || "");
+            reader.readAsDataURL(blob);
+          });
+          const expectedText = pageWords.slice(0, 60).join(" ");
+          interface RecitationCheckResponse {
+            accuracy?: number;
+            words?: Array<{ word: string; status: "correct" | "missed" | "mistake" }>;
+            feedback?: string;
+          }
+          let resultData: RecitationCheckResponse | null = null;
+
+          if (Capacitor.isNativePlatform()) {
+            const res = await CapacitorHttp.post({
+              url: "https://athar-alkhair-app.vercel.app/api/recitation-check",
+              headers: { "Content-Type": "application/json" },
+              data: { expectedText, audioBase64: base64, mimeType: "audio/webm" },
+            });
+            if (res.status >= 200 && res.status < 300) {
+              resultData = res.data as RecitationCheckResponse;
+            }
+          } else {
+            const res = await fetch("/api/recitation-check", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ expectedText, audioBase64: base64, mimeType: "audio/webm" }),
+            });
+            if (res.ok) resultData = (await res.json()) as RecitationCheckResponse;
+          }
+
+          if (resultData?.words) {
+            setHifzWordsResult(resultData.words);
+            setHifzFeedback(
+              `${resultData.feedback ?? ""} (الدقة: ${resultData.accuracy ?? 100}%)`
+            );
+          }
+        } catch {
+          toast.info("تم التسميع في الوضع المحلي — اضغط «تلميح الكلمة التالية» للتحقق.");
+        } finally {
+          setCheckingHifz(false);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecordingHifz(true);
+      toast.success("بدأ التسجيل — اتلُ الآيات الآن ثم اضغط إيقاف");
+    } catch {
+      toast.error("يرجى السماح بالوصول للميكروفون للتسميع الصوتي.");
+    }
+  };
+
   const completedKhatmah = khatmahParts.filter((p) => p.status === "completed").length;
 
   return (
@@ -803,6 +934,68 @@ export default function QuranPage() {
                 >
                   وضع القراءة المكبّرة
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHifzMode((v) => !v);
+                    setRevealedCount(0);
+                    setHifzWordsResult([]);
+                    setHifzFeedback("");
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                    hifzMode
+                      ? "bg-[#B8860B] text-white border-[#B8860B]"
+                      : "border-stone-300 dark:border-[#233830]"
+                  }`}
+                >
+                  وضع التسميع الذكي
+                </button>
+              </div>
+            )}
+
+            {hifzMode && (
+              <div className="pt-3 border-t border-stone-200 dark:border-[#233830] space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={startOrStopHifzRecitation}
+                    disabled={checkingHifz}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white cursor-pointer ${
+                      isRecordingHifz ? "bg-[#B91C1C]" : "bg-[#0B4F3B]"
+                    }`}
+                  >
+                    {checkingHifz ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : isRecordingHifz ? (
+                      <Square className="w-4 h-4" />
+                    ) : (
+                      <Mic className="w-4 h-4" />
+                    )}
+                    <span>
+                      {checkingHifz
+                        ? "جاري التصحيح..."
+                        : isRecordingHifz
+                        ? "إيقاف وتصحيح التسميع"
+                        : "تسميع بالصوت"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRevealedCount((c) => Math.min(pageWords.length, c + 1))}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#B8860B] px-3 py-2 text-xs font-bold cursor-pointer"
+                  >
+                    <Eye className="w-4 h-4 text-[#B8860B]" />
+                    <span>تلميح الكلمة التالية</span>
+                  </button>
+                </div>
+
+                {hifzFeedback && (
+                  <p className="text-xs font-bold text-[#0B4F3B] dark:text-[#10B981]">
+                    {hifzFeedback}
+                  </p>
+                )}
               </div>
             )}
 
@@ -874,26 +1067,67 @@ export default function QuranPage() {
                 className="font-amiri text-justify leading-[2.3]"
                 style={{ fontSize: `${fontSize}px` }}
               >
-                {pageAyahs.map((ayah) => (
-                  <span
-                    key={ayah.n}
-                    onClick={() => setActiveAyah(ayah)}
-                    className={`cursor-pointer rounded-lg transition-colors hover:bg-[#C5A059]/20 px-0.5 ${
-                      activeAyah?.n === ayah.n ? "bg-[#C5A059]/25" : ""
-                    }`}
-                  >
-                    {ayah.ns === 1 && (
-                      <span className="block text-center font-cairo text-sm sm:text-base font-bold my-4 py-2 rounded-xl bg-[#C5A059]/15 border border-[#C5A059]/40">
-                        {ayah.surahName}
+                {hifzMode ? (
+                  hifzWordsResult.length > 0 ? (
+                    hifzWordsResult.map((w, idx) => (
+                      <span
+                        key={idx}
+                        className={`inline-block mx-1 px-1 rounded ${
+                          w.status === "correct"
+                            ? "text-[#10B981]"
+                            : "bg-amber-200/70 text-amber-900"
+                        }`}
+                      >
+                        {w.word}
                       </span>
-                    )}
-                    {ayah.t}{" "}
-                    <span className="inline-block text-[0.65em] font-cairo text-[#C5A059] mx-1">
-                      ﴿{ayah.ns}﴾
-                    </span>{" "}
-                  </span>
-                ))}
+                    ))
+                  ) : (
+                    pageWords.map((w, idx) => (
+                      <span
+                        key={idx}
+                        onClick={() => setRevealedCount((c) => Math.max(c, idx + 1))}
+                        className={`inline-block mx-1 cursor-pointer transition-all ${
+                          idx < revealedCount ? "" : "blur-sm opacity-35 select-none"
+                        }`}
+                      >
+                        {w}
+                      </span>
+                    ))
+                  )
+                ) : (
+                  pageAyahs.map((ayah) => (
+                    <span
+                      key={ayah.n}
+                      onClick={() => setActiveAyah(ayah)}
+                      className={`cursor-pointer rounded-lg transition-colors hover:bg-[#C5A059]/20 px-0.5 ${
+                        activeAyah?.n === ayah.n ? "bg-[#C5A059]/25" : ""
+                      }`}
+                    >
+                      {ayah.ns === 1 && (
+                        <span className="block text-center font-cairo text-sm sm:text-base font-bold my-4 py-2 rounded-xl bg-[#C5A059]/15 border border-[#C5A059]/40">
+                          {ayah.surahName}
+                        </span>
+                      )}
+                      {ayah.t}{" "}
+                      <span className="inline-block text-[0.65em] font-cairo text-[#C5A059] mx-1">
+                        ﴿{ayah.ns}﴾
+                      </span>{" "}
+                    </span>
+                  ))
+                )}
               </div>
+
+              {khatmaRoomParam && khatmaJuzParam && (
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    onClick={completeKhatmaRoomJuz}
+                    className="w-full rounded-xl bg-[#B8860B] text-white text-xs sm:text-sm font-bold min-h-[44px] cursor-pointer"
+                  >
+                    أتممت قراءة الجزء {khatmaJuzParam} ✓
+                  </button>
+                </div>
+              )}
 
               <div className="mt-8 pt-4 border-t border-current/15 flex items-center justify-between">
                 <button
@@ -1324,5 +1558,13 @@ export default function QuranPage() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+export default function QuranPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-center text-sm">جاري فتح المصحف...</div>}>
+      <QuranContent />
+    </Suspense>
   );
 }

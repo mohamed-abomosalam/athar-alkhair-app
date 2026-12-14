@@ -16,7 +16,7 @@ import { OwnerAdminModal } from "@/components/OwnerAdminModal";
 export const metadata: Metadata = {
   title: "أثر الخير",
   description:
-    "أثر الخير — صدقة جارية: المصحف الشريف والتفسير الميسر أوفلاين، المكتبة الإسلامية، مواقيت الصلاة والأذان، الأذكار، وإذاعة القرآن الكريم، وشبكة التبرع بالدم.",
+    "أثر الخير — صدقة جارية: المصحف الشريف والتفسير الميسر أوفلاين، المكتبة الإسلامية، مواقيت الصلاة والأذان، الأذكار، إذاعة القرآن الكريم، وبنك الدم الخيري.",
   manifest: "/manifest.json",
   icons: {
     icon: "/logo.png",
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B3B2E",
+  themeColor: "#0B4F3B",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -43,20 +43,25 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-screen flex flex-col bg-[#FAF8F5] dark:bg-[#071310] text-[#1A1F1C] dark:text-[#F1F5F3] antialiased overflow-x-hidden transition-colors font-cairo">
+      <body className="min-h-[100dvh] bg-[#ECEAE4] dark:bg-[#050908] text-[#111827] dark:text-[#F9FAFB] antialiased flex justify-center overflow-hidden font-cairo">
         <ThemeProvider>
           <GlobalAudioProvider>
             <NativeDeepLinkListener />
             <PermissionsModal />
             <OwnerAdminModal />
-            <PwaInstallBanner />
             <WelcomeOnboarding />
-            <Navbar />
-            <main className="flex-1 w-full max-w-6xl mx-auto px-4 py-6 sm:py-8">
-              {children}
-            </main>
-            <Footer />
-            <MobileBottomNav />
+
+            {/* Centered WhatsApp / Instagram Native App-Shell Container */}
+            <div className="w-full max-w-[480px] h-[100dvh] flex flex-col bg-[#F8F7F4] dark:bg-[#090F0D] sm:border-x sm:border-stone-200 sm:dark:border-[#233830] sm:shadow-2xl relative overflow-hidden">
+              <PwaInstallBanner />
+              <Navbar />
+              <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-4 py-4 pb-6 space-y-6">
+                {children}
+                <Footer />
+              </main>
+              <MobileBottomNav />
+            </div>
+
             <KhairAssistant />
             <Toaster
               position="bottom-center"

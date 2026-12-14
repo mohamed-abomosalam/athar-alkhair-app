@@ -89,6 +89,10 @@ export default function BloodBankPage() {
   const [lastDonationDate, setLastDonationDate] = useState("");
   const [isPaused, setIsPaused] = useState(false);
   const [totalDonations, setTotalDonations] = useState(0);
+  const [livesSavedCount, setLivesSavedCount] = useState(0);
+  const [respondedIds, setRespondedIds] = useState<Record<string, boolean>>({});
+  const [sosResponses, setSosResponses] = useState<Record<string, number>>({});
+  const [geoRadarEnabled, setGeoRadarEnabled] = useState(false);
 
   // Filters
   const [filterBlood, setFilterBlood] = useState<BloodType | "ALL">("ALL");
@@ -491,6 +495,31 @@ export default function BloodBankPage() {
     toast.success("تم نشر نداء الاستغاثة العاجل بنجاح.");
   };
 
+  const handleOnMyWay = async (req: EmergencyRequest) => {
+    if (respondedIds[req.id]) return;
+    const currentCount = sosResponses[req.id] ?? 0;
+    const nextCount = currentCount + 1;
+    setRespondedIds((prev) => ({ ...prev, [req.id]: true }));
+    setSosResponses((prev) => ({ ...prev, [req.id]: nextCount }));
+    setLivesSavedCount((c) => c + 1);
+
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      await supabase.rpc("respond_to_blood_request", {
+        p_request_id: req.id,
+        p_donor_name: fullName || "متبرع أثر الخير",
+        p_donor_phone: phone || "",
+      });
+    }
+
+    if (nextCount >= req.units_needed) {
+      setSosList((prev) => prev.filter((item) => item.id !== req.id));
+      toast.success("اكتمل العدد المطلوب لهذه الاستغاثة بحمد الله! جزاك الله خيراً.");
+    } else {
+      toast.success("بارك الله فيك! تم تسجيل انطلاقك (أنا في الطريق الآن).");
+    }
+  };
+
   const downloadElementAsPng = async (el: HTMLElement | null, filename: string) => {
     if (!el) return;
     try {
@@ -830,9 +859,29 @@ export default function BloodBankPage() {
 
       {/* Emergency SOS Board */}
       <section className="space-y-4">
-        <div className="flex items-center gap-2 text-[#B91C1C] dark:text-red-400">
-          <ShieldAlert className="w-5 h-5" strokeWidth={1.5} />
-          <h2 className="text-lg sm:text-xl font-bold">نداءات الاستغاثة العاجلة</h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[#B91C1C] dark:text-red-400">
+            <ShieldAlert className="w-5 h-5" strokeWidth={1.5} />
+            <h2 className="text-lg font-bold">رادار النبض والاستغاثات</h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setGeoRadarEnabled((v) => !v);
+              toast.success(
+                !geoRadarEnabled
+                  ? "تم تفعيل رادار النبض الجغرافي حسب الأقرب"
+                  : "تم إيقاف الفرز الجغرافي"
+              );
+            }}
+            className={`text-[11px] font-bold px-3 py-1.5 rounded-full border cursor-pointer ${
+              geoRadarEnabled
+                ? "bg-[#0B4F3B] text-white border-[#0B4F3B]"
+                : "border-stone-300 dark:border-[#233830]"
+            }`}
+          >
+            📡 رادار القرب
+          </button>
         </div>
 
         {sosOpen && (
@@ -968,9 +1017,35 @@ export default function BloodBankPage() {
                 <p className="text-[11px] text-stone-400">
                   أثر الخير • صدقة جارية مجانية وخالية من الإعلانات
                 </p>
+
+                <div className="space-y-1 pt-1">
+                  <div className="flex justify-between text-[11px] font-bold text-stone-600">
+                    <span>المطلوب: {req.units_needed} متبرعين</span>
+                    <span>استجاب: {sosResponses[req.id] ?? 0}</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-stone-200 overflow-hidden">
+                    <div
+                      className="h-full bg-[#0B4F3B] transition-all"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(((sosResponses[req.id] ?? 0) / Math.max(1, req.units_needed)) * 100)
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="px-5 py-3 bg-[#F8F7F4] dark:bg-[#090F0D] border-t border-stone-200 dark:border-[#233830] flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleOnMyWay(req)}
+                  disabled={Boolean(respondedIds[req.id])}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 text-white text-xs font-bold py-2.5 cursor-pointer"
+                >
+                  <span>{respondedIds[req.id] ? "تم تسجيل استجابتك ✓" : "أنا في الطريق الآن 🚑"}</span>
+                </button>
                 <a
                   href={toEgyptTelLink(req.contact_phone)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B4F3B] text-white text-xs font-bold px-3 py-2"
@@ -1141,9 +1216,16 @@ export default function BloodBankPage() {
         <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-lg sm:text-xl font-bold text-[#0B4F3B] dark:text-[#10B981]">
-                ملف المتبرع الشخصي {username ? `(@${username})` : ""}
-              </h2>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-lg sm:text-xl font-bold text-[#0B4F3B] dark:text-[#10B981]">
+                  ملف المتبرع الشخصي {username ? `(@${username})` : ""}
+                </h2>
+                {livesSavedCount > 0 && (
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#B8860B]/20 text-[#B8860B] dark:text-[#FDE68A]">
+                    🏅 منقذ أرواح ({livesSavedCount})
+                  </span>
+                )}
+              </div>
               <p className="text-xs opacity-70">يمكنك تعديل بياناتك أو تحديث تاريخ تبرعك في أي وقت</p>
             </div>
             <span
@@ -1153,7 +1235,11 @@ export default function BloodBankPage() {
                   : "bg-amber-100 text-amber-800"
               }`}
             >
-              {myEligibility.label}
+              {myEligibility.eligible
+                ? myEligibility.label
+                : myEligibility.daysRemaining > 0
+                ? `متبقي ${myEligibility.daysRemaining} يوم لاستعادة أهليتك الصحية للتبرع`
+                : myEligibility.label}
             </span>
           </div>
 

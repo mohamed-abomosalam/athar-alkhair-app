@@ -19,8 +19,8 @@ export function Footer() {
   };
 
   return (
-    <footer className="mt-16 border-t border-stone-200 dark:border-[#1E3A32] bg-white dark:bg-[#0F211C] pb-24 lg:pb-10 transition-colors">
-      <div className="max-w-6xl mx-auto px-4 py-10 space-y-8">
+    <footer className="mt-8 border-t border-stone-200 dark:border-[#233830] bg-white dark:bg-[#121E1A] rounded-2xl transition-colors">
+      <div className="px-4 py-6 space-y-5">
         <div className="rounded-2xl bg-[#FAF8F5] dark:bg-[#071310] border border-[#C5A059]/40 dark:border-[#1E3A32] p-6 sm:p-8 text-center">
           <div className="flex justify-center mb-3">
             <BrandLogo size={52} />
@@ -84,7 +84,7 @@ export function Footer() {
         </div>
 
         <div className="text-center text-xs text-stone-500 dark:text-stone-400">
-          © {new Date().getFullYear()} منصة أثر الخير (V8.0) — صدقة جارية.
+          © {new Date().getFullYear()} منصة أثر الخير (V9.0) — صدقة جارية.
         </div>
       </div>
     </footer>
