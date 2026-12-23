@@ -13,7 +13,6 @@ import {
   Cell,
 } from "recharts";
 import {
-  Droplet,
   Search,
   Phone,
   MessageCircle,
@@ -30,7 +29,7 @@ import {
   Eye,
   EyeOff,
   LogOut,
-  Lock,
+  Heart,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -69,9 +68,48 @@ const PRECHECK_QUESTIONS = [
   "هل أنت خالٍ من الأمراض المزمنة المانعة للتبرع أو عمليات جراحية خلال آخر 6 أشهر؟",
 ];
 
+const POPULAR_CITIES = [
+  "القاهرة",
+  "الجيزة",
+  "الإسكندرية",
+  "المنصورة",
+  "طنطا",
+  "كفر شريف",
+  "الزقازيق",
+  "أسيوط",
+  "أسوان",
+];
+
+function normalizeArabicSearch(input: string): string {
+  return input
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/\s+/g, "")
+    .toLowerCase();
+}
+
+function maskPhoneMiddle(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 6) return "010••••••00";
+  return `${digits.slice(0, 3)}••••••${digits.slice(-2)}`;
+}
+
 export default function BloodBankPage() {
+  // Split Experience Top Sub-Tabs (Emergency Tab active by default)
+  const [mainTab, setMainTab] = useState<"emergency" | "account">("emergency");
+
   const [donors, setDonors] = useState<DonorProfile[]>(INITIAL_DEMO_DONORS);
   const [sosList, setSosList] = useState<EmergencyRequest[]>(INITIAL_EMERGENCY_REQUESTS);
+
+  // Emergency Search & Anti-Scraping Reveal state
+  const [filterBlood, setFilterBlood] = useState<BloodType | "ALL">("ALL");
+  const [filterCity, setFilterCity] = useState<string>("");
+  const [availableOnly, setAvailableOnly] = useState<boolean>(true);
+  const [includeCompatible, setIncludeCompatible] = useState<boolean>(false);
+  const [revealedDonorIds, setRevealedDonorIds] = useState<Record<string, boolean>>({});
+  const [revealTimestamps, setRevealTimestamps] = useState<number[]>([]);
 
   // Auth Gate state: explicit 'login' | 'register' | 'verify_otp'
   const [authMode, setAuthMode] = useState<"login" | "register" | "verify_otp">("register");
@@ -87,7 +125,7 @@ export default function BloodBankPage() {
   const [loginPassword, setLoginPassword] = useState("");
   const [showLoginPass, setShowLoginPass] = useState(false);
 
-  // Mandatory Single-Step Registration Fields (Exact Order)
+  // Mandatory Single-Step Registration Fields
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [usernameError, setUsernameError] = useState("");
@@ -107,12 +145,7 @@ export default function BloodBankPage() {
   const [livesSavedCount, setLivesSavedCount] = useState(0);
   const [respondedIds, setRespondedIds] = useState<Record<string, boolean>>({});
   const [sosResponses, setSosResponses] = useState<Record<string, number>>({});
-  const [geoRadarEnabled, setGeoRadarEnabled] = useState(false);
-
-  // Filters
-  const [filterBlood, setFilterBlood] = useState<BloodType | "ALL">("ALL");
-  const [filterCity, setFilterCity] = useState<string>("");
-  const [includeCompatible, setIncludeCompatible] = useState<boolean>(true);
+  const [confirmDonatedModal, setConfirmDonatedModal] = useState(false);
 
   // Pre-check modal
   const [preCheckOpen, setPreCheckOpen] = useState(false);
@@ -132,7 +165,6 @@ export default function BloodBankPage() {
   const honorCardRef = useRef<HTMLDivElement>(null);
   const sosCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  // 60-second resend cooldown timer
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const t = setInterval(() => {
@@ -156,7 +188,6 @@ export default function BloodBankPage() {
     };
 
     const loadData = async () => {
-      // Instant restore from persistent profile cache
       const cachedProfileRaw =
         localStorage.getItem("athar_alkhair_profile_v1") ??
         localStorage.getItem("athar_my_donor_profile");
@@ -209,7 +240,7 @@ export default function BloodBankPage() {
           }
         }
       } catch {
-        // Keep cached offline data silently
+        // Keep offline demo/cached data silently
       }
     };
 
@@ -243,6 +274,18 @@ export default function BloodBankPage() {
 
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  const handleRevealDonorPhone = (donorId: string) => {
+    if (revealedDonorIds[donorId]) return;
+    const now = Date.now();
+    const recent = revealTimestamps.filter((ts) => now - ts < 60000);
+    if (recent.length >= 12) {
+      toast.error("تم الوصول للحد المؤقت لكشف الأرقام. يرجى الانتظار دقيقة واحدة.");
+      return;
+    }
+    setRevealTimestamps([...recent, now]);
+    setRevealedDonorIds((prev) => ({ ...prev, [donorId]: true }));
+  };
 
   const checkUsernameUnique = async (nameToCheck: string): Promise<boolean> => {
     const clean = nameToCheck.trim();
@@ -396,7 +439,6 @@ export default function BloodBankPage() {
         return;
       }
 
-      // Immediately unmount registration and switch to login view with pre-filled email
       setLoginIdentifier(cleanEmail);
       setRegistrationSent(true);
       setResendCooldown(60);
@@ -576,11 +618,11 @@ export default function BloodBankPage() {
       id: myDonorId ?? `donor-${Date.now()}`,
       user_id: signedInUserId,
       email: userEmail || null,
-      full_name: fullName.trim(),
+      full_name: sanitizeText(fullName),
       birth_date: birthDate || null,
       phone: phone.trim(),
-      governorate: cityVillage.trim(),
-      city_village: cityVillage.trim(),
+      governorate: sanitizeText(cityVillage),
+      city_village: sanitizeText(cityVillage),
       blood_type: bloodType,
       last_donation_date:
         override?.last_donation_date !== undefined
@@ -595,51 +637,70 @@ export default function BloodBankPage() {
 
     const supabase = getSupabaseClient();
     if (supabase && signedInUserId && signedInUserId !== "local-user") {
-      const { data, error } = await supabase
-        .from("donors")
-        .upsert(
-          {
-            user_id: signedInUserId,
-            username: username.trim() || null,
-            email: payload.email,
-            full_name: payload.full_name,
-            birth_date: payload.birth_date,
-            phone: payload.phone,
-            governorate: payload.governorate,
-            city_village: payload.city_village,
-            blood_type: payload.blood_type,
-            last_donation_date: payload.last_donation_date,
-            is_paused: payload.is_paused,
-            is_available: !payload.is_paused,
-            total_donations: payload.total_donations,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "user_id" }
-        )
-        .select()
-        .single();
+      try {
+        const { data, error } = await withSupabaseRetry(() =>
+          Promise.resolve(
+            supabase
+              .from("donors")
+              .upsert(
+                {
+                  user_id: signedInUserId,
+                  username: username.trim() || null,
+                  email: payload.email,
+                  full_name: payload.full_name,
+                  birth_date: payload.birth_date,
+                  phone: payload.phone,
+                  governorate: payload.governorate,
+                  city_village: payload.city_village,
+                  blood_type: payload.blood_type,
+                  last_donation_date: payload.last_donation_date,
+                  is_paused: payload.is_paused,
+                  is_available:
+                    !payload.is_paused && getDonorEligibility(payload).eligible,
+                  total_donations: payload.total_donations,
+                  updated_at: new Date().toISOString(),
+                },
+                { onConflict: "user_id" }
+              )
+              .select()
+              .single()
+          )
+        );
 
-      if (error) {
-        toast.error("تعذر الحفظ: " + error.message);
+        if (error) {
+          toast.error(sanitizeNetworkError(error));
+          return;
+        }
+        if (data) payload.id = (data as DonorProfile).id;
+      } catch (err) {
+        toast.error(sanitizeNetworkError(err));
         return;
       }
-      if (data) payload.id = (data as DonorProfile).id;
-    } else {
-      localStorage.setItem("athar_my_donor_profile", JSON.stringify({ ...payload, username }));
     }
 
+    localStorage.setItem(
+      "athar_alkhair_profile_v1",
+      JSON.stringify({ ...payload, username })
+    );
     setMyDonorId(payload.id);
     setDonors((prev) => [payload, ...prev.filter((d) => d.id !== payload.id)]);
     toast.success("تم حفظ بيانات المتبرع بنجاح.");
   };
 
-  const handleDonatedToday = async () => {
-    const today = new Date().toISOString().slice(0, 10);
+  const confirmDonatedToday = async () => {
+    const todayIso = new Date().toISOString();
+    const todayDate = todayIso.slice(0, 10);
     const nextTotal = totalDonations + 1;
-    setLastDonationDate(today);
+    setLastDonationDate(todayDate);
+    setIsPaused(false);
     setTotalDonations(nextTotal);
-    await saveDonorProfile({ last_donation_date: today, total_donations: nextTotal });
-    toast.success("جزاك الله خيراً! تم تسجيل تبرعك اليوم وتفعيل فترة الراحة 90 يوماً.");
+    setConfirmDonatedModal(false);
+    await saveDonorProfile({
+      last_donation_date: todayDate,
+      is_paused: false,
+      total_donations: nextTotal,
+    });
+    toast.success("تقبل الله منك! تم تفعيل فترة الراحة الطبية 90 يوماً تلقائياً.");
   };
 
   const handleTogglePause = async () => {
@@ -657,12 +718,12 @@ export default function BloodBankPage() {
     const newReq: EmergencyRequest = {
       id: `sos-${Date.now()}`,
       blood_type: sosBlood,
-      governorate: sosCity.trim() || "عام",
-      hospital: sosHospital.trim(),
-      city_village: sosCity.trim(),
+      governorate: sanitizeText(sosCity) || "عام",
+      hospital: sanitizeText(sosHospital),
+      city_village: sanitizeText(sosCity),
       contact_phone: sosPhone.trim(),
       units_needed: sosUnits,
-      notes: sosNotes.trim(),
+      notes: sanitizeText(sosNotes),
       is_fulfilled: false,
       created_at: new Date().toISOString(),
     };
@@ -713,7 +774,7 @@ export default function BloodBankPage() {
 
     if (nextCount >= req.units_needed) {
       setSosList((prev) => prev.filter((item) => item.id !== req.id));
-      toast.success("اكتمل العدد المطلوب لهذه الاستغاثة بحمد الله! جزاك الله خيراً.");
+      toast.success("اكتمل العدد المطلوب لهذه الاستغاثة بحمد الله!");
     } else {
       toast.success("بارك الله فيك! تم تسجيل انطلاقك (أنا في الطريق الآن).");
     }
@@ -733,6 +794,21 @@ export default function BloodBankPage() {
     }
   };
 
+  // Live donor counts per blood type (available donors)
+  const countsByBloodType = useMemo(() => {
+    const map: Record<string, number> = { ALL: 0 };
+    for (const bt of BLOOD_TYPES) map[bt] = 0;
+    for (const d of donors) {
+      const elig = getDonorEligibility(d);
+      if (!availableOnly || elig.eligible) {
+        map.ALL += 1;
+        map[d.blood_type] = (map[d.blood_type] ?? 0) + 1;
+      }
+    }
+    return map;
+  }, [donors, availableOnly]);
+
+  // Arabic-normalized emergency search filtering
   const visibleDonors = useMemo(() => {
     const allowedTypes: BloodType[] | null =
       filterBlood === "ALL"
@@ -741,21 +817,19 @@ export default function BloodBankPage() {
         ? COMPATIBLE_DONORS_FOR_RECIPIENT[filterBlood]
         : [filterBlood];
 
+    const normalizedQuery = normalizeArabicSearch(filterCity);
+
     return donors.filter((d) => {
       const elig = getDonorEligibility(d);
-      if (!elig.eligible) return false;
+      if (availableOnly && !elig.eligible) return false;
       if (allowedTypes && !allowedTypes.includes(d.blood_type)) return false;
-      if (
-        filterCity.trim() &&
-        !`${d.city_village} ${d.governorate}`
-          .toLowerCase()
-          .includes(filterCity.trim().toLowerCase())
-      ) {
-        return false;
+      if (normalizedQuery) {
+        const hay = normalizeArabicSearch(`${d.city_village} ${d.governorate}`);
+        if (!hay.includes(normalizedQuery)) return false;
       }
       return true;
     });
-  }, [donors, filterBlood, filterCity, includeCompatible]);
+  }, [donors, filterBlood, filterCity, availableOnly, includeCompatible]);
 
   const chartData = useMemo(() => {
     return BLOOD_TYPES.map((bt) => ({
@@ -773,402 +847,263 @@ export default function BloodBankPage() {
 
   const allPreCheckPassed = preCheckAnswers.every(Boolean);
 
-  // STRICT AUTH GATE FOR UNAUTHENTICATED USERS
-  if (!signedInUserId) {
-    return (
-      <div className="max-w-2xl mx-auto space-y-6">
-        <div className="rounded-3xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-6 sm:p-8 shadow-sm space-y-6">
-          <div className="text-center space-y-2">
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#B91C1C]/10 text-[#B91C1C] dark:text-red-400 px-3.5 py-1 text-xs font-bold">
-              <Lock className="w-3.5 h-3.5" strokeWidth={1.5} />
-              <span>بوابة بنك الدم الخيري</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B4F3B] dark:text-[#10B981]">
-              سجّل كمتبرع أو ادخل لحسابك
-            </h1>
-            <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300">
-              للانضمام إلى شبكة إنقاذ الأرواح والبحث عن المتبرعين أو نشر نداءات الاستغاثة العاجلة
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 rounded-xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830] p-1">
-            <button
-              type="button"
-              onClick={() => setAuthMode("register")}
-              className={`min-h-[44px] rounded-lg text-sm font-bold cursor-pointer ${
-                authMode === "register"
-                  ? "bg-[#0B4F3B] text-white"
-                  : "text-stone-600 dark:text-stone-300"
-              }`}
-            >
-              إنشاء حساب جديد
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuthMode("login")}
-              className={`min-h-[44px] rounded-lg text-sm font-bold cursor-pointer ${
-                authMode === "login" || authMode === "verify_otp"
-                  ? "bg-[#0B4F3B] text-white"
-                  : "text-stone-600 dark:text-stone-300"
-              }`}
-            >
-              تسجيل الدخول
-            </button>
-          </div>
-
-          {registrationSent && (
-            <div className="rounded-2xl bg-[#0F5132]/10 dark:bg-[#1A2E27] border border-[#0F5132]/40 p-4 space-y-3">
-              <p className="text-xs sm:text-sm font-semibold text-[#0F5132] dark:text-[#6EE7B7] leading-relaxed">
-                تم إنشاء حسابك بنجاح وإرسال رسالة التفعيل إلى بريدك الإلكتروني. يرجى فتح بريدك والضغط على رابط التفعيل (أو إدخال رمز التحقق) ثم تسجيل الدخول.
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleResendConfirmation}
-                  disabled={resendCooldown > 0}
-                  className="rounded-xl bg-[#0F5132] text-white text-xs font-bold px-3.5 py-2 cursor-pointer disabled:opacity-50"
-                >
-                  {resendCooldown > 0
-                    ? `إعادة الإرسال خلال ${resendCooldown} ثانية`
-                    : "إعادة إرسال رسالة التفعيل"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setAuthMode(authMode === "verify_otp" ? "login" : "verify_otp")
-                  }
-                  className="rounded-xl border border-[#0F5132]/40 text-[#0F5132] dark:text-[#6EE7B7] text-xs font-bold px-3 py-2 cursor-pointer"
-                >
-                  {authMode === "verify_otp"
-                    ? "العودة لتسجيل الدخول"
-                    : "لديّ رمز تفعيل مكون من 6 أرقام"}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {authMode === "register" ? (
-            <form onSubmit={handleRegister} className="space-y-4">
-              {/* 1. الاسم الكامل */}
-              <div>
-                <label className="block text-xs font-bold mb-1">1. الاسم الكامل *</label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="الاسم الثلاثي"
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm"
-                />
-              </div>
-
-              {/* 2. اسم المستخدم */}
-              <div>
-                <label className="block text-xs font-bold mb-1">2. اسم المستخدم (Username) *</label>
-                <input
-                  type="text"
-                  required
-                  dir="ltr"
-                  value={username}
-                  onChange={(e) => {
-                    setUsername(e.target.value);
-                    setUsernameError("");
-                  }}
-                  onBlur={() => username.trim() && checkUsernameUnique(username)}
-                  placeholder="ahmed_salama"
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm text-left"
-                />
-                {usernameError && (
-                  <p className="text-xs text-[#B91C1C] dark:text-red-400 font-semibold mt-1">
-                    {usernameError}
-                  </p>
-                )}
-              </div>
-
-              {/* 3. كلمة المرور */}
-              <div>
-                <label className="block text-xs font-bold mb-1">3. كلمة المرور *</label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    minLength={8}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="8 أحرف وأرقام على الأقل"
-                    className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm pl-10"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    className="absolute left-3 top-2.5 text-stone-400 cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              {/* 4. رقم الهاتف / الواتساب */}
-              <div>
-                <label className="block text-xs font-bold mb-1">4. رقم الهاتف / الواتساب *</label>
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="010xxxxxxxx"
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm"
-                />
-              </div>
-
-              {/* 5. تاريخ الميلاد */}
-              <div>
-                <label className="block text-xs font-bold mb-1">5. تاريخ الميلاد *</label>
-                <input
-                  type="date"
-                  required
-                  value={birthDate}
-                  onChange={(e) => setBirthDate(e.target.value)}
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm"
-                />
-              </div>
-
-              {/* 6. فصيلة الدم (Pill Selector) */}
-              <div>
-                <label className="block text-xs font-bold mb-1.5">6. فصيلة الدم *</label>
-                <div className="grid grid-cols-4 gap-2" dir="ltr">
-                  {BLOOD_TYPES.map((bt) => (
-                    <button
-                      key={bt}
-                      type="button"
-                      onClick={() => setBloodType(bt)}
-                      className={`min-h-[42px] rounded-xl text-sm font-extrabold border cursor-pointer transition-colors ${
-                        bloodType === bt
-                          ? "bg-[#B91C1C] text-white border-[#B91C1C]"
-                          : "bg-[#F8F7F4] dark:bg-[#090F0D] border-stone-200 dark:border-[#233830]"
-                      }`}
-                    >
-                      {bt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 7. المدينة / المنطقة */}
-              <div>
-                <label className="block text-xs font-bold mb-1">7. المدينة / المنطقة *</label>
-                <input
-                  type="text"
-                  required
-                  value={cityVillage}
-                  onChange={(e) => setCityVillage(e.target.value)}
-                  placeholder="المدينة أو الحي أو المنطقة"
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm"
-                />
-              </div>
-
-              {/* 8. البريد الإلكتروني (at the bottom right above Submit) */}
-              <div>
-                <label className="block text-xs font-bold mb-1">8. البريد الإلكتروني *</label>
-                <input
-                  type="email"
-                  required
-                  dir="ltr"
-                  value={userEmail}
-                  onChange={(e) => setUserEmail(e.target.value)}
-                  placeholder="name@gmail.com"
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm text-left"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full rounded-xl bg-[#0B4F3B] hover:opacity-90 text-white font-bold min-h-[48px] text-sm cursor-pointer disabled:opacity-60"
-              >
-                {authLoading ? "جاري التسجيل..." : "تسجيل وفتح بنك الدم"}
-              </button>
-            </form>
-          ) : authMode === "verify_otp" ? (
-            <form onSubmit={handleVerifySignupOtp} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold mb-1">البريد الإلكتروني</label>
-                <input
-                  type="email"
-                  required
-                  dir="ltr"
-                  value={loginIdentifier}
-                  onChange={(e) => setLoginIdentifier(e.target.value)}
-                  placeholder="name@gmail.com"
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm text-left"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1">
-                  رمز التفعيل المكون من 6 أرقام
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  required
-                  dir="ltr"
-                  maxLength={8}
-                  value={otpToken}
-                  onChange={(e) => setOtpToken(e.target.value)}
-                  placeholder="123456"
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-center text-lg tracking-widest"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full rounded-xl bg-[#0F5132] hover:opacity-90 text-white font-bold min-h-[48px] text-sm cursor-pointer disabled:opacity-60"
-              >
-                {authLoading ? "جاري التفعيل..." : "تفعيل الحساب والدخول"}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold mb-1">
-                  اسم المستخدم أو البريد الإلكتروني
-                </label>
-                <input
-                  type="text"
-                  required
-                  dir="ltr"
-                  value={loginIdentifier}
-                  onChange={(e) => setLoginIdentifier(e.target.value)}
-                  placeholder="username أو name@gmail.com"
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm text-left"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold mb-1">كلمة المرور</label>
-                <div className="relative">
-                  <input
-                    type={showLoginPass ? "text" : "password"}
-                    required
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm pl-10"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowLoginPass((v) => !v)}
-                    className="absolute left-3 top-2.5 text-stone-400 cursor-pointer"
-                  >
-                    {showLoginPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full rounded-xl bg-[#0B4F3B] hover:opacity-90 text-white font-bold min-h-[48px] text-sm cursor-pointer disabled:opacity-60"
-              >
-                {authLoading ? "جاري الدخول..." : "تسجيل الدخول"}
-              </button>
-
-              {!registrationSent && (
-                <button
-                  type="button"
-                  onClick={() => setAuthMode("verify_otp")}
-                  className="w-full text-center text-xs font-bold text-[#0F5132] dark:text-[#6EE7B7] underline cursor-pointer pt-1"
-                >
-                  لديّ رمز تفعيل مكون من 6 أرقام
-                </button>
-              )}
-            </form>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B4F3B] dark:text-[#10B981]">
-            بنك الدم الخيري
-          </h1>
-          <p className="text-sm text-stone-600 dark:text-stone-300 mt-1">
-            تواصل مباشر مع المتبرعين المتاحين في جميع المحافظات والمناطق
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setPreCheckOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl border border-stone-300 dark:border-[#233830] bg-white dark:bg-[#121E1A] text-xs sm:text-sm font-semibold px-4 min-h-[44px] cursor-pointer"
-          >
-            <UserCheck className="w-4 h-4 text-[#0B4F3B] dark:text-[#10B981]" strokeWidth={1.5} />
-            <span>فحص الأهلية السريع</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSosOpen((v) => !v)}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white text-xs sm:text-sm font-bold px-4 min-h-[44px] cursor-pointer"
-          >
-            <PlusCircle className="w-4 h-4" strokeWidth={1.5} />
-            <span>نشر استغاثة دم عاجلة</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 dark:border-[#233830] bg-white dark:bg-[#121E1A] text-xs font-bold px-3 min-h-[44px] text-[#B91C1C] cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" strokeWidth={1.5} />
-            <span>تسجيل الخروج</span>
-          </button>
-        </div>
+      <div className="space-y-1">
+        <h1 className="text-2xl font-extrabold text-[#0F5132] dark:text-[#10B981]">
+          بنك الدم الخيري
+        </h1>
+        <p className="text-xs text-stone-600 dark:text-stone-300">
+          تواصل مباشر وفوري مع المتبرعين في جميع المحافظات والمراكز والقرى
+        </p>
       </div>
 
-      {/* Emergency SOS Board */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-[#B91C1C] dark:text-red-400">
-            <ShieldAlert className="w-5 h-5" strokeWidth={1.5} />
-            <h2 className="text-lg font-bold">رادار النبض والاستغاثات</h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setGeoRadarEnabled((v) => !v);
-              toast.success(
-                !geoRadarEnabled
-                  ? "تم تفعيل رادار النبض الجغرافي حسب الأقرب"
-                  : "تم إيقاف الفرز الجغرافي"
-              );
-            }}
-            className={`text-[11px] font-bold px-3 py-1.5 rounded-full border cursor-pointer ${
-              geoRadarEnabled
-                ? "bg-[#0B4F3B] text-white border-[#0B4F3B]"
-                : "border-stone-300 dark:border-[#233830]"
-            }`}
-          >
-            📡 رادار القرب
-          </button>
-        </div>
+      {/* Top 2 Split Experience Sub-Tabs */}
+      <div className="grid grid-cols-2 rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-1 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setMainTab("emergency")}
+          className={`min-h-[46px] rounded-xl text-xs font-extrabold px-2 transition-colors cursor-pointer ${
+            mainTab === "emergency"
+              ? "bg-[#B91C1C] text-white"
+              : "text-stone-700 dark:text-stone-200"
+          }`}
+        >
+          بحث عاجل (طوارئ — بدون تسجيل)
+        </button>
+        <button
+          type="button"
+          onClick={() => setMainTab("account")}
+          className={`min-h-[46px] rounded-xl text-xs font-extrabold px-2 transition-colors cursor-pointer ${
+            mainTab === "account"
+              ? "bg-[#0F5132] dark:bg-[#10B981] text-white dark:text-[#090F0D]"
+              : "text-stone-700 dark:text-stone-200"
+          }`}
+        >
+          تسجيل / حساب متبرع
+        </button>
+      </div>
 
-        {sosOpen && (
-          <form
-            onSubmit={handleCreateSos}
-            className="rounded-2xl bg-white dark:bg-[#121E1A] border border-[#B91C1C]/30 p-5 space-y-4"
-          >
-            <h3 className="font-bold">إضافة طلب دم عاجل</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-semibold mb-1">الفصيلة المطلوبة</label>
+      {/* ================================================================= */}
+      {/* TAB 1: URGENT NO-LOGIN EMERGENCY BLOOD SEARCH                     */}
+      {/* ================================================================= */}
+      {mainTab === "emergency" && (
+        <div className="space-y-6">
+          {/* Quick Actions */}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setPreCheckOpen(true)}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 dark:border-[#233830] bg-white dark:bg-[#121E1A] text-xs font-bold min-h-[42px] px-3 cursor-pointer"
+            >
+              <UserCheck className="w-4 h-4 text-[#0F5132] dark:text-[#10B981]" strokeWidth={1.5} />
+              <span>فحص الأهلية</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSosOpen((v) => !v)}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B91C1C] text-white text-xs font-bold min-h-[42px] px-3 cursor-pointer"
+            >
+              <PlusCircle className="w-4 h-4" strokeWidth={1.5} />
+              <span>نشر استغاثة عاجلة</span>
+            </button>
+          </div>
+
+          {/* Smart Filter Bar */}
+          <section className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-4 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-extrabold text-[#0F5132] dark:text-[#10B981] flex items-center gap-1.5">
+                <Search className="w-4 h-4" strokeWidth={1.5} />
+                <span>اختر فصيلة الدم والمدينة</span>
+              </h2>
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#0F5132]/10 dark:bg-[#1A2E27] text-[#0F5132] dark:text-[#6EE7B7]">
+                {visibleDonors.length} نتيجة
+              </span>
+            </div>
+
+            {/* Blood Group Pills with Live Counts */}
+            <div className="flex flex-wrap gap-1.5" dir="ltr">
+              <button
+                type="button"
+                onClick={() => setFilterBlood("ALL")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                  filterBlood === "ALL"
+                    ? "bg-[#0F5132] text-white border-[#0F5132]"
+                    : "bg-[#F8F7F4] dark:bg-[#090F0D] border-stone-200 dark:border-[#233830]"
+                }`}
+              >
+                الكل ({countsByBloodType.ALL})
+              </button>
+              {BLOOD_TYPES.map((bt) => (
+                <button
+                  key={bt}
+                  type="button"
+                  onClick={() => setFilterBlood(bt)}
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                    filterBlood === bt
+                      ? "bg-[#B91C1C] text-white border-[#B91C1C]"
+                      : "bg-[#F8F7F4] dark:bg-[#090F0D] border-stone-200 dark:border-[#233830]"
+                  }`}
+                >
+                  {bt} ({countsByBloodType[bt] ?? 0})
+                </button>
+              ))}
+            </div>
+
+            {/* Arabic-Normalized City/Village Input + Suggestions */}
+            <div className="space-y-2">
+              <input
+                type="text"
+                list="egypt-city-suggestions"
+                value={filterCity}
+                onChange={(e) => setFilterCity(e.target.value)}
+                placeholder="ابحث بالمدينة أو القرية (مثال: كفر شريف، المنصورة، القاهرة)..."
+                className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm"
+              />
+              <datalist id="egypt-city-suggestions">
+                {POPULAR_CITIES.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="flex flex-wrap gap-3 text-xs">
+              <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                <input
+                  type="checkbox"
+                  checked={availableOnly}
+                  onChange={(e) => setAvailableOnly(e.target.checked)}
+                  className="rounded text-[#0F5132]"
+                />
+                <span>المتاحون للتبرع الآن فقط</span>
+              </label>
+
+              {filterBlood !== "ALL" && (
+                <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={includeCompatible}
+                    onChange={(e) => setIncludeCompatible(e.target.checked)}
+                    className="rounded text-[#0F5132]"
+                  />
+                  <span>عرض الفصائل المتوافقة طبياً</span>
+                </label>
+              )}
+            </div>
+          </section>
+
+          {/* Donor Results Cards */}
+          <section className="space-y-3">
+            {visibleDonors.map((donor) => {
+              const elig = getDonorEligibility(donor);
+              const isRevealed = Boolean(revealedDonorIds[donor.id]);
+
+              return (
+                <div
+                  key={donor.id}
+                  className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-4 space-y-3 shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-extrabold text-sm">{donor.full_name}</p>
+                      <p className="text-xs opacity-75 mt-0.5">
+                        {donor.city_village || donor.governorate}
+                        {donor.governorate && donor.city_village !== donor.governorate
+                          ? ` — ${donor.governorate}`
+                          : ""}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                            elig.eligible
+                              ? "bg-[#0F5132]/10 dark:bg-[#1A2E27] text-[#0F5132] dark:text-[#6EE7B7]"
+                              : "bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300"
+                          }`}
+                        >
+                          {elig.eligible ? "متاح الآن" : "في فترة راحة طبية"}
+                        </span>
+                        <span className="text-[10px] opacity-65">
+                          {donor.last_donation_date
+                            ? `آخر تبرع: ${donor.last_donation_date}`
+                            : "لم يتبرع مؤخراً"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <span
+                      dir="ltr"
+                      className="text-sm font-extrabold text-white bg-[#B91C1C] px-3 py-1 rounded-xl shrink-0"
+                    >
+                      {donor.blood_type}
+                    </span>
+                  </div>
+
+                  {/* Anti-Scraping 1-Tap Reveal & Contact */}
+                  {!isRevealed ? (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830] p-2.5">
+                      <span dir="ltr" className="text-xs font-mono font-bold opacity-75">
+                        {maskPhoneMiddle(donor.phone)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRevealDonorPhone(donor.id)}
+                        className="rounded-lg bg-[#0F5132] text-white text-xs font-bold px-3 py-2 cursor-pointer"
+                      >
+                        إظهار الرقم والاتصال العاجل
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <p dir="ltr" className="text-center font-mono text-sm font-extrabold text-[#0F5132] dark:text-[#6EE7B7]">
+                        {donor.phone}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <a
+                          href={toEgyptTelLink(donor.phone)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0F5132] text-white text-xs font-bold min-h-[42px]"
+                        >
+                          <Phone className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          <span>اتصال مباشر</span>
+                        </a>
+                        <a
+                          href={toEgyptWhatsAppLink(
+                            donor.phone,
+                            `السلام عليكم، نحتاج متبرع دم فصيلة (${donor.blood_type}) بشكل عاجل عبر منصة أثر الخير. هل يمكنك المساعدة؟`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#0F5132] text-[#0F5132] dark:text-[#6EE7B7] text-xs font-bold min-h-[42px]"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          <span>واتساب عاجل</span>
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {visibleDonors.length === 0 && (
+              <div className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-6 text-center text-xs text-stone-500">
+                لا يوجد متبرعون مطابقون للبحث حالياً. جرّب اختيار «الكل» أو تفعيل الفصائل المتوافقة طبياً.
+              </div>
+            )}
+          </section>
+
+          {/* Emergency SOS Form & Board */}
+          {sosOpen && (
+            <form
+              onSubmit={handleCreateSos}
+              className="rounded-2xl bg-white dark:bg-[#121E1A] border border-[#B91C1C]/30 p-4 space-y-3"
+            >
+              <h3 className="font-bold text-sm">إضافة طلب دم عاجل</h3>
+              <div className="grid grid-cols-2 gap-2.5">
                 <select
                   value={sosBlood}
                   onChange={(e) => setSosBlood(e.target.value as BloodType)}
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
+                  className="rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
                 >
                   {BLOOD_TYPES.map((bt) => (
                     <option key={bt} value={bt}>
@@ -1176,490 +1111,705 @@ export default function BloodBankPage() {
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">المستشفى / المركز الطبي</label>
-                <input
-                  type="text"
-                  required
-                  value={sosHospital}
-                  onChange={(e) => setSosHospital(e.target.value)}
-                  placeholder="اسم المستشفى"
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">المدينة / المنطقة</label>
-                <input
-                  type="text"
-                  required
-                  value={sosCity}
-                  onChange={(e) => setSosCity(e.target.value)}
-                  placeholder="المدينة أو المنطقة"
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">رقم هاتف المرافق</label>
-                <input
-                  type="tel"
-                  required
-                  value={sosPhone}
-                  onChange={(e) => setSosPhone(e.target.value)}
-                  placeholder="010xxxxxxxx"
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">عدد الأكياس المطلوبة</label>
                 <input
                   type="number"
                   min={1}
                   max={20}
                   value={sosUnits}
                   onChange={(e) => setSosUnits(Number(e.target.value) || 1)}
-                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
+                  placeholder="عدد الأكياس"
+                  className="rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
+                />
+              </div>
+              <input
+                type="text"
+                required
+                value={sosHospital}
+                onChange={(e) => setSosHospital(e.target.value)}
+                placeholder="اسم المستشفى / المركز الطبي"
+                className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  required
+                  value={sosCity}
+                  onChange={(e) => setSosCity(e.target.value)}
+                  placeholder="المدينة / المنطقة"
+                  className="rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
+                />
+                <input
+                  type="tel"
+                  required
+                  value={sosPhone}
+                  onChange={(e) => setSosPhone(e.target.value)}
+                  placeholder="رقم هاتف المرافق"
+                  className="rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
+                />
+              </div>
+              <input
+                type="text"
+                value={sosNotes}
+                onChange={(e) => setSosNotes(e.target.value)}
+                placeholder="ملاحظات إضافية (اختياري)"
+                className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSosOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-stone-200 dark:border-[#233830] text-xs cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-[#B91C1C] text-white text-xs font-bold cursor-pointer"
+                >
+                  نشر الاستغاثة
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Emergency SOS Board */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2 text-[#B91C1C] dark:text-red-400">
+              <ShieldAlert className="w-5 h-5" strokeWidth={1.5} />
+              <h2 className="text-base font-bold">نداءات الاستغاثة العاجلة</h2>
+            </div>
+
+            {sosList.map((req) => (
+              <div
+                key={req.id}
+                className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] overflow-hidden shadow-sm"
+              >
+                <div
+                  ref={(el) => {
+                    sosCardRefs.current[req.id] = el;
+                  }}
+                  className="p-4 bg-white text-[#111827] space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <BrandLogo size={26} />
+                      <span className="text-[11px] font-bold text-[#B91C1C] bg-[#B91C1C]/10 px-2.5 py-0.5 rounded-full">
+                        استغاثة دم عاجلة
+                      </span>
+                    </div>
+                    <span
+                      dir="ltr"
+                      className="text-base font-extrabold text-white bg-[#B91C1C] px-2.5 py-0.5 rounded-lg"
+                    >
+                      {req.blood_type}
+                    </span>
+                  </div>
+
+                  <div>
+                    <p className="font-bold text-sm">{req.hospital}</p>
+                    <p className="text-xs text-stone-600 mt-0.5">
+                      {req.city_village || req.governorate} • مطلوب {req.units_needed} كيس دم
+                    </p>
+                    {req.notes && (
+                      <p className="text-xs text-stone-700 mt-2 bg-[#F8F7F4] p-2 rounded-xl border border-stone-200">
+                        {req.notes}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1 pt-1">
+                    <div className="flex justify-between text-[11px] font-bold text-stone-600">
+                      <span>المطلوب: {req.units_needed} متبرعين</span>
+                      <span>استجاب: {sosResponses[req.id] ?? 0}</span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-stone-200 overflow-hidden">
+                      <div
+                        className="h-full bg-[#0F5132] transition-all"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round(((sosResponses[req.id] ?? 0) / Math.max(1, req.units_needed)) * 100)
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="px-4 py-3 bg-[#F8F7F4] dark:bg-[#090F0D] border-t border-stone-200 dark:border-[#233830] space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => handleOnMyWay(req)}
+                    disabled={Boolean(respondedIds[req.id])}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B91C1C] disabled:opacity-60 text-white text-xs font-bold py-2.5 cursor-pointer"
+                  >
+                    <span>{respondedIds[req.id] ? "تم تسجيل استجابتك ✓" : "أنا في الطريق الآن 🚑"}</span>
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={toEgyptTelLink(req.contact_phone)}
+                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-[#0F5132] text-white text-xs font-bold py-2"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      <span>اتصال</span>
+                    </a>
+                    <a
+                      href={toEgyptWhatsAppLink(
+                        req.contact_phone,
+                        `استغاثة دم عاجلة (${req.blood_type}) في ${req.hospital}`
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-stone-300 dark:border-[#233830] bg-white dark:bg-[#121E1A] text-xs font-semibold py-2"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 text-[#0F5132]" />
+                      <span>واتساب</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadElementAsPng(
+                          sosCardRefs.current[req.id],
+                          `athar-sos-${req.blood_type}.png`
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#C8A951] bg-white dark:bg-[#121E1A] text-xs font-semibold px-3 py-2 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#C8A951]" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </section>
+
+          {/* Live Recharts Distribution */}
+          <section className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-4 space-y-2">
+            <h3 className="text-sm font-bold text-[#0F5132] dark:text-[#10B981]">
+              توزيع المتبرعين المتاحين حسب الفصيلة
+            </h3>
+            <div className="h-52 w-full" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData}>
+                  <XAxis dataKey="bloodType" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Bar dataKey="count" radius={[6, 6, 0, 0]}>
+                    {chartData.map((entry) => (
+                      <Cell
+                        key={entry.bloodType}
+                        fill={entry.bloodType.includes("-") ? "#B91C1C" : "#0F5132"}
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* TAB 2: DONOR REGISTRATION / LOGIN / PROFILE & 90-DAY REST         */}
+      {/* ================================================================= */}
+      {mainTab === "account" && (
+        <div className="space-y-5">
+          {!signedInUserId ? (
+            <div className="rounded-3xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 shadow-sm space-y-5">
+              <div className="text-center space-y-1">
+                <h2 className="text-xl font-extrabold text-[#0F5132] dark:text-[#10B981]">
+                  حساب المتبرع بالدم
+                </h2>
+                <p className="text-xs text-stone-600 dark:text-stone-300">
+                  سجّل بياناتك مرة واحدة لإدارة توفرك وإصدار شهادة المتبرع
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 rounded-xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830] p-1">
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("register")}
+                  className={`min-h-[44px] rounded-lg text-xs font-bold cursor-pointer ${
+                    authMode === "register"
+                      ? "bg-[#0F5132] text-white"
+                      : "text-stone-600 dark:text-stone-300"
+                  }`}
+                >
+                  إنشاء حساب جديد
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("login")}
+                  className={`min-h-[44px] rounded-lg text-xs font-bold cursor-pointer ${
+                    authMode === "login" || authMode === "verify_otp"
+                      ? "bg-[#0F5132] text-white"
+                      : "text-stone-600 dark:text-stone-300"
+                  }`}
+                >
+                  تسجيل الدخول
+                </button>
+              </div>
+
+              {registrationSent && (
+                <div className="rounded-2xl bg-[#0F5132]/10 dark:bg-[#1A2E27] border border-[#0F5132]/40 p-4 space-y-3">
+                  <p className="text-xs font-semibold text-[#0F5132] dark:text-[#6EE7B7] leading-relaxed">
+                    تم إنشاء حسابك بنجاح وإرسال رسالة التفعيل إلى بريدك الإلكتروني. يرجى فتح بريدك والضغط على رابط التفعيل (أو إدخال رمز التحقق) ثم تسجيل الدخول.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleResendConfirmation}
+                      disabled={resendCooldown > 0}
+                      className="rounded-xl bg-[#0F5132] text-white text-xs font-bold px-3 py-2 cursor-pointer disabled:opacity-50"
+                    >
+                      {resendCooldown > 0
+                        ? `إعادة الإرسال خلال ${resendCooldown} ثانية`
+                        : "إعادة إرسال رسالة التفعيل"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAuthMode(authMode === "verify_otp" ? "login" : "verify_otp")
+                      }
+                      className="rounded-xl border border-[#0F5132]/40 text-[#0F5132] dark:text-[#6EE7B7] text-xs font-bold px-3 py-2 cursor-pointer"
+                    >
+                      {authMode === "verify_otp"
+                        ? "العودة لتسجيل الدخول"
+                        : "لديّ رمز تفعيل مكون من 6 أرقام"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {authMode === "register" ? (
+                <form onSubmit={handleRegister} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-bold mb-1">1. الاسم الكامل *</label>
+                    <input
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="الاسم الثلاثي"
+                      className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold mb-1">2. اسم المستخدم (Username) *</label>
+                    <input
+                      type="text"
+                      required
+                      dir="ltr"
+                      value={username}
+                      onChange={(e) => {
+                        setUsername(e.target.value);
+                        setUsernameError("");
+                      }}
+                      onBlur={() => username.trim() && checkUsernameUnique(username)}
+                      placeholder="ahmed_salama"
+                      className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm text-left"
+                    />
+                    {usernameError && (
+                      <p className="text-xs text-[#B91C1C] dark:text-red-400 font-semibold mt-1">
+                        {usernameError}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold mb-1">3. كلمة المرور *</label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        required
+                        minLength={8}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="8 أحرف وأرقام على الأقل"
+                        className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm pl-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="absolute left-3 top-2.5 text-stone-400 cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold mb-1">4. رقم الهاتف / الواتساب *</label>
+                    <input
+                      type="tel"
+                      required
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="010xxxxxxxx"
+                      className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold mb-1">5. تاريخ الميلاد *</label>
+                    <input
+                      type="date"
+                      required
+                      value={birthDate}
+                      onChange={(e) => setBirthDate(e.target.value)}
+                      className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold mb-1.5">6. فصيلة الدم *</label>
+                    <div className="grid grid-cols-4 gap-2" dir="ltr">
+                      {BLOOD_TYPES.map((bt) => (
+                        <button
+                          key={bt}
+                          type="button"
+                          onClick={() => setBloodType(bt)}
+                          className={`min-h-[42px] rounded-xl text-sm font-extrabold border cursor-pointer transition-colors ${
+                            bloodType === bt
+                              ? "bg-[#B91C1C] text-white border-[#B91C1C]"
+                              : "bg-[#F8F7F4] dark:bg-[#090F0D] border-stone-200 dark:border-[#233830]"
+                          }`}
+                        >
+                          {bt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold mb-1">7. المدينة / المنطقة *</label>
+                    <input
+                      type="text"
+                      required
+                      value={cityVillage}
+                      onChange={(e) => setCityVillage(e.target.value)}
+                      placeholder="المدينة أو الحي أو المنطقة"
+                      className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold mb-1">8. البريد الإلكتروني *</label>
+                    <input
+                      type="email"
+                      required
+                      dir="ltr"
+                      value={userEmail}
+                      onChange={(e) => setUserEmail(e.target.value)}
+                      placeholder="name@gmail.com"
+                      className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm text-left"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={authLoading}
+                    className="w-full rounded-xl bg-[#0F5132] hover:opacity-90 text-white font-bold min-h-[48px] text-sm cursor-pointer disabled:opacity-60"
+                  >
+                    {authLoading ? "جاري التسجيل..." : "تسجيل حساب متبرع"}
+                  </button>
+                </form>
+              ) : authMode === "verify_otp" ? (
+                <form onSubmit={handleVerifySignupOtp} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold mb-1">البريد الإلكتروني</label>
+                    <input
+                      type="email"
+                      required
+                      dir="ltr"
+                      value={loginIdentifier}
+                      onChange={(e) => setLoginIdentifier(e.target.value)}
+                      placeholder="name@gmail.com"
+                      className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm text-left"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold mb-1">
+                      رمز التفعيل المكون من 6 أرقام
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      required
+                      dir="ltr"
+                      maxLength={8}
+                      value={otpToken}
+                      onChange={(e) => setOtpToken(e.target.value)}
+                      placeholder="123456"
+                      className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-center text-lg tracking-widest"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={authLoading}
+                    className="w-full rounded-xl bg-[#0F5132] text-white font-bold min-h-[48px] text-sm cursor-pointer disabled:opacity-60"
+                  >
+                    {authLoading ? "جاري التفعيل..." : "تفعيل الحساب والدخول"}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleLogin} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold mb-1">
+                      اسم المستخدم أو البريد الإلكتروني
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      dir="ltr"
+                      value={loginIdentifier}
+                      onChange={(e) => setLoginIdentifier(e.target.value)}
+                      placeholder="username أو name@gmail.com"
+                      className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm text-left"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold mb-1">كلمة المرور</label>
+                    <div className="relative">
+                      <input
+                        type={showLoginPass ? "text" : "password"}
+                        required
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm pl-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowLoginPass((v) => !v)}
+                        className="absolute left-3 top-2.5 text-stone-400 cursor-pointer"
+                      >
+                        {showLoginPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={authLoading}
+                    className="w-full rounded-xl bg-[#0F5132] text-white font-bold min-h-[48px] text-sm cursor-pointer disabled:opacity-60"
+                  >
+                    {authLoading ? "جاري الدخول..." : "تسجيل الدخول"}
+                  </button>
+
+                  {!registrationSent && (
+                    <button
+                      type="button"
+                      onClick={() => setAuthMode("verify_otp")}
+                      className="w-full text-center text-xs font-bold text-[#0F5132] dark:text-[#6EE7B7] underline cursor-pointer pt-1"
+                    >
+                      لديّ رمز تفعيل مكون من 6 أرقام
+                    </button>
+                  )}
+                </form>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {/* Logged-in Donor Profile Card */}
+              <div className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-lg font-bold text-[#0F5132] dark:text-[#10B981]">
+                        ملف المتبرع {username ? `(@${username})` : ""}
+                      </h2>
+                      {livesSavedCount > 0 && (
+                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#C8A951]/20 text-[#C8A951]">
+                          🏅 منقذ أرواح ({livesSavedCount})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="inline-flex items-center gap-1 rounded-xl border border-stone-200 dark:border-[#233830] text-xs font-bold px-3 py-1.5 text-[#B91C1C] cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>تسجيل الخروج</span>
+                  </button>
+                </div>
+
+                {/* 90-Day Medical Rest Status Banner */}
+                <div
+                  className={`rounded-2xl p-3.5 text-xs font-bold flex items-center gap-2 ${
+                    myEligibility.eligible
+                      ? "bg-[#0F5132]/10 dark:bg-[#1A2E27] text-[#0F5132] dark:text-[#6EE7B7]"
+                      : "bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300"
+                  }`}
+                >
+                  <Heart className="w-4 h-4 shrink-0" />
+                  <span>
+                    {myEligibility.eligible
+                      ? myEligibility.label
+                      : myEligibility.daysRemaining > 0
+                      ? `في فترة راحة طبية — متبقي ${myEligibility.daysRemaining} يوم للعودة للتبرع تلقائياً`
+                      : myEligibility.label}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3">
+                  <input
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="الاسم الكامل"
+                    className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
+                  />
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="الهاتف"
+                      className="rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
+                    />
+                    <select
+                      value={bloodType}
+                      onChange={(e) => setBloodType(e.target.value as BloodType)}
+                      className="rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
+                    >
+                      {BLOOD_TYPES.map((bt) => (
+                        <option key={bt} value={bt}>
+                          {bt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <input
+                    type="text"
+                    value={cityVillage}
+                    onChange={(e) => setCityVillage(e.target.value)}
+                    placeholder="المدينة / المنطقة"
+                    className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => saveDonorProfile()}
+                    className="flex-1 rounded-xl bg-[#0F5132] text-white text-xs font-bold min-h-[44px] px-4 cursor-pointer"
+                  >
+                    حفظ التعديلات
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDonatedModal(true)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#C8A951] text-[#111827] text-xs font-bold min-h-[44px] px-4 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>تبرعت بالدم اليوم</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleTogglePause}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 dark:border-[#233830] text-xs font-semibold min-h-[42px] cursor-pointer"
+                  >
+                    {isPaused ? (
+                      <>
+                        <PlayCircle className="w-4 h-4 text-[#0F5132]" />
+                        <span>تفعيل التوفر</span>
+                      </>
+                    ) : (
+                      <>
+                        <PauseCircle className="w-4 h-4 text-amber-600" />
+                        <span>غير متاح مؤقتاً</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Honor Card & PDF Certificate */}
+              <div className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 space-y-3">
+                <div
+                  ref={honorCardRef}
+                  className="rounded-2xl bg-[#0F5132] text-white p-5 space-y-3 text-center border border-[#C8A951]/50"
+                >
+                  <div className="flex items-center justify-between">
+                    <BrandLogo size={34} />
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-[#C8A951] text-[#111827] px-2.5 py-1 rounded-full">
+                      <Award className="w-3.5 h-3.5" />
+                      <span>بطل أثر الخير</span>
+                    </span>
+                  </div>
+                  <p className="text-lg font-extrabold">{fullName || "متبرع أثر الخير"}</p>
+                  <p className="text-xs text-[#FDE68A]">{cityVillage}</p>
+                  <div className="flex items-center justify-center gap-4 pt-2 border-t border-white/15 text-xs">
+                    <span>
+                      الفصيلة: <strong dir="ltr">{bloodType}</strong>
+                    </span>
+                    <span>•</span>
+                    <span>التبرعات: {totalDonations}</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadElementAsPng(honorCardRef.current, "athar-alkhair-donor-badge.png")
+                  }
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#0F5132] dark:border-[#10B981] text-[#0F5132] dark:text-[#10B981] text-xs font-bold min-h-[44px] cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>تحميل شارة &quot;بطل أثر الخير&quot;</span>
+                </button>
+
+                <CertificateGenerator
+                  type="blood"
+                  recipientName={fullName}
+                  bloodType={bloodType}
                 />
               </div>
             </div>
-            <input
-              type="text"
-              value={sosNotes}
-              onChange={(e) => setSosNotes(e.target.value)}
-              placeholder="ملاحظات إضافية (اختياري)"
-              className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
-            />
-            <div className="flex justify-end gap-2">
+          )}
+        </div>
+      )}
+
+      {/* Custom 90-Day Donation Confirmation Modal */}
+      {confirmDonatedModal && (
+        <div className="fixed inset-0 z-[105] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-6 space-y-4 shadow-2xl text-center">
+            <Heart className="w-10 h-10 mx-auto text-[#B91C1C]" />
+            <h3 className="text-lg font-extrabold">تأكيد التبرع بالدم اليوم</h3>
+            <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+              عند التأكيد سيتم تسجيل تبرعك اليوم وتفعيل فترة الراحة الطبية لمدة 90 يوماً تلقائياً حفاظاً على صحتك.
+            </p>
+            <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setSosOpen(false)}
-                className="px-4 py-2 rounded-xl border border-stone-200 dark:border-[#233830] text-sm cursor-pointer"
+                onClick={() => setConfirmDonatedModal(false)}
+                className="flex-1 rounded-xl border border-stone-300 dark:border-[#233830] text-xs font-bold min-h-[44px] cursor-pointer"
               >
                 إلغاء
               </button>
               <button
-                type="submit"
-                className="px-5 py-2 rounded-xl bg-[#B91C1C] text-white text-sm font-bold cursor-pointer"
+                type="button"
+                onClick={confirmDonatedToday}
+                className="flex-1 rounded-xl bg-[#0F5132] text-white text-xs font-bold min-h-[44px] cursor-pointer"
               >
-                نشر الاستغاثة
+                نعم، تبرعت اليوم ✓
               </button>
             </div>
-          </form>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {sosList.map((req) => (
-            <div
-              key={req.id}
-              className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] overflow-hidden shadow-sm"
-            >
-              <div
-                ref={(el) => {
-                  sosCardRefs.current[req.id] = el;
-                }}
-                className="p-5 bg-white text-[#111827] space-y-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <BrandLogo size={28} />
-                    <span className="text-xs font-bold text-[#B91C1C] bg-[#B91C1C]/10 px-2.5 py-1 rounded-full">
-                      استغاثة دم عاجلة
-                    </span>
-                  </div>
-                  <span
-                    dir="ltr"
-                    className="text-xl font-extrabold text-white bg-[#B91C1C] px-3 py-1 rounded-xl"
-                  >
-                    {req.blood_type}
-                  </span>
-                </div>
-
-                <div>
-                  <p className="font-bold text-base">{req.hospital}</p>
-                  <p className="text-xs text-stone-600 mt-0.5">
-                    {req.city_village || req.governorate} • مطلوب {req.units_needed} كيس دم
-                  </p>
-                  {req.notes && (
-                    <p className="text-xs text-stone-700 mt-2 bg-[#F8F7F4] p-2.5 rounded-xl border border-stone-200">
-                      {req.notes}
-                    </p>
-                  )}
-                </div>
-
-                <p className="text-[11px] text-stone-400">
-                  أثر الخير • صدقة جارية مجانية وخالية من الإعلانات
-                </p>
-
-                <div className="space-y-1 pt-1">
-                  <div className="flex justify-between text-[11px] font-bold text-stone-600">
-                    <span>المطلوب: {req.units_needed} متبرعين</span>
-                    <span>استجاب: {sosResponses[req.id] ?? 0}</span>
-                  </div>
-                  <div className="w-full h-2 rounded-full bg-stone-200 overflow-hidden">
-                    <div
-                      className="h-full bg-[#0B4F3B] transition-all"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          Math.round(((sosResponses[req.id] ?? 0) / Math.max(1, req.units_needed)) * 100)
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="px-5 py-3 bg-[#F8F7F4] dark:bg-[#090F0D] border-t border-stone-200 dark:border-[#233830] flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleOnMyWay(req)}
-                  disabled={Boolean(respondedIds[req.id])}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 text-white text-xs font-bold py-2.5 cursor-pointer"
-                >
-                  <span>{respondedIds[req.id] ? "تم تسجيل استجابتك ✓" : "أنا في الطريق الآن 🚑"}</span>
-                </button>
-                <a
-                  href={toEgyptTelLink(req.contact_phone)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B4F3B] text-white text-xs font-bold px-3 py-2"
-                >
-                  <Phone className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  <span>اتصال</span>
-                </a>
-                <a
-                  href={toEgyptWhatsAppLink(
-                    req.contact_phone,
-                    `استغاثة دم عاجلة (${req.blood_type}) في ${req.hospital}`
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 dark:border-[#233830] bg-white dark:bg-[#121E1A] text-xs font-semibold px-3 py-2"
-                >
-                  <MessageCircle className="w-3.5 h-3.5 text-[#0B4F3B] dark:text-[#10B981]" strokeWidth={1.5} />
-                  <span>واتساب</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadElementAsPng(
-                      sosCardRefs.current[req.id],
-                      `athar-sos-${req.blood_type}.png`
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#B8860B] bg-white dark:bg-[#121E1A] text-xs font-semibold px-3 py-2 mr-auto cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-[#B8860B]" strokeWidth={1.5} />
-                  <span>تحميل البطاقة</span>
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Search & Filter Donors + Recharts */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-bold text-[#0B4F3B] dark:text-[#10B981] flex items-center gap-2">
-              <Search className="w-5 h-5" strokeWidth={1.5} />
-              <span>البحث عن متبرع</span>
-            </h2>
-            <span className="text-xs font-bold text-[#0B4F3B] dark:text-[#6EE7B7] bg-[#0B4F3B]/10 dark:bg-[#1A2E27] px-2.5 py-1 rounded-full">
-              {visibleDonors.length} متبرع متاح الآن
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <select
-              value={filterBlood}
-              onChange={(e) => setFilterBlood(e.target.value as BloodType | "ALL")}
-              className="rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2.5 text-sm"
-            >
-              <option value="ALL">كل فصائل الدم</option>
-              {BLOOD_TYPES.map((bt) => (
-                <option key={bt} value={bt}>
-                  فصيلة {bt}
-                </option>
-              ))}
-            </select>
-
-            <input
-              type="text"
-              value={filterCity}
-              onChange={(e) => setFilterCity(e.target.value)}
-              placeholder="ابحث بالمدينة أو المنطقة..."
-              className="rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2.5 text-sm"
-            />
-          </div>
-
-          <label className="inline-flex items-center gap-2 text-xs sm:text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={includeCompatible}
-              onChange={(e) => setIncludeCompatible(e.target.checked)}
-              className="rounded border-stone-300 text-[#0B4F3B]"
-            />
-            <span>عرض الفصائل المتوافقة طبياً مع الفصيلة المختارة</span>
-          </label>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            {visibleDonors.map((donor) => (
-              <div
-                key={donor.id}
-                className="rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] p-4 flex flex-col justify-between gap-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-bold text-sm">{donor.full_name}</p>
-                    <p className="text-xs opacity-75 mt-0.5">
-                      {donor.city_village || donor.governorate}
-                    </p>
-                    <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-semibold text-[#0B4F3B] dark:text-[#6EE7B7] bg-[#0B4F3B]/10 dark:bg-[#1A2E27] px-2 py-0.5 rounded-full">
-                      <CheckCircle2 className="w-3 h-3" strokeWidth={1.5} />
-                      <span>متاح للتبرع الآن</span>
-                    </span>
-                  </div>
-                  <span
-                    dir="ltr"
-                    className="text-sm font-extrabold text-white bg-[#B91C1C] px-2.5 py-1 rounded-lg shrink-0"
-                  >
-                    {donor.blood_type}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <a
-                    href={toEgyptTelLink(donor.phone)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0B4F3B] text-white text-xs font-bold py-2"
-                  >
-                    <Phone className="w-3.5 h-3.5" strokeWidth={1.5} />
-                    <span>اتصال</span>
-                  </a>
-                  <a
-                    href={toEgyptWhatsAppLink(
-                      donor.phone,
-                      `السلام عليكم، وجدت رقمك على منصة أثر الخير للتبرع بالدم.`
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 dark:border-[#233830] bg-white dark:bg-[#121E1A] text-xs font-semibold py-2"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5 text-[#0B4F3B] dark:text-[#10B981]" strokeWidth={1.5} />
-                    <span>واتساب</span>
-                  </a>
-                </div>
-              </div>
-            ))}
           </div>
         </div>
-
-        {/* Live Recharts Distribution */}
-        <div className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 flex flex-col justify-between">
-          <div>
-            <h3 className="text-base font-bold text-[#0B4F3B] dark:text-[#10B981]">
-              توزيع المتبرعين المتاحين
-            </h3>
-            <p className="text-xs opacity-70 mt-0.5">
-              إحصائية حية للمتبرعين الجاهزين طبياً
-            </p>
-          </div>
-          <div className="h-64 w-full mt-4" dir="ltr">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <XAxis dataKey="bloodType" tick={{ fontSize: 12 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Bar dataKey="count" radius={[6, 6, 0, 0]}>
-                  {chartData.map((entry) => (
-                    <Cell
-                      key={entry.bloodType}
-                      fill={entry.bloodType.includes("-") ? "#B91C1C" : "#0B4F3B"}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </section>
-
-      {/* Logged-in Donor Profile & Certificates */}
-      <section id="donor-auth" className="grid grid-cols-1 lg:grid-cols-3 gap-6 scroll-mt-20">
-        <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-lg sm:text-xl font-bold text-[#0B4F3B] dark:text-[#10B981]">
-                  ملف المتبرع الشخصي {username ? `(@${username})` : ""}
-                </h2>
-                {livesSavedCount > 0 && (
-                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#B8860B]/20 text-[#B8860B] dark:text-[#FDE68A]">
-                    🏅 منقذ أرواح ({livesSavedCount})
-                  </span>
-                )}
-              </div>
-              <p className="text-xs opacity-70">يمكنك تعديل بياناتك أو تحديث تاريخ تبرعك في أي وقت</p>
-            </div>
-            <span
-              className={`text-xs font-bold px-3 py-1 rounded-full ${
-                myEligibility.eligible
-                  ? "bg-[#0B4F3B]/10 dark:bg-[#1A2E27] text-[#0B4F3B] dark:text-[#6EE7B7]"
-                  : "bg-amber-100 text-amber-800"
-              }`}
-            >
-              {myEligibility.eligible
-                ? myEligibility.label
-                : myEligibility.daysRemaining > 0
-                ? `متبقي ${myEligibility.daysRemaining} يوم لاستعادة أهليتك الصحية للتبرع`
-                : myEligibility.label}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold mb-1">الاسم الكامل</label>
-              <input
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1">رقم الهاتف / واتساب</label>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1">المدينة / المنطقة</label>
-              <input
-                type="text"
-                value={cityVillage}
-                onChange={(e) => setCityVillage(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1">فصيلة الدم</label>
-              <select
-                value={bloodType}
-                onChange={(e) => setBloodType(e.target.value as BloodType)}
-                className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
-              >
-                {BLOOD_TYPES.map((bt) => (
-                  <option key={bt} value={bt}>
-                    {bt}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold mb-1">
-                تاريخ آخر تبرع بالدم
-              </label>
-              <input
-                type="date"
-                value={lastDonationDate}
-                onChange={(e) => setLastDonationDate(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={() => saveDonorProfile()}
-              className="rounded-xl bg-[#0B4F3B] text-white text-sm font-bold px-5 min-h-[44px] cursor-pointer"
-            >
-              حفظ التعديلات
-            </button>
-            <button
-              type="button"
-              onClick={handleDonatedToday}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#B8860B] text-white text-sm font-bold px-4 min-h-[44px] cursor-pointer"
-            >
-              <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} />
-              <span>تبرعت اليوم ✓</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleTogglePause}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 dark:border-[#233830] text-sm font-semibold px-4 min-h-[44px] cursor-pointer"
-            >
-              {isPaused ? (
-                <>
-                  <PlayCircle className="w-4 h-4 text-[#0B4F3B]" strokeWidth={1.5} />
-                  <span>تفعيل التوفر</span>
-                </>
-              ) : (
-                <>
-                  <PauseCircle className="w-4 h-4 text-amber-600" strokeWidth={1.5} />
-                  <span>غير متاح مؤقتاً</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Honor Card & PDF Certificate */}
-        <div className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 flex flex-col justify-between gap-4">
-          <div
-            ref={honorCardRef}
-            className="rounded-2xl bg-[#0B4F3B] text-white p-5 space-y-4 text-center border border-[#B8860B]/50"
-          >
-            <div className="flex items-center justify-between">
-              <BrandLogo size={34} />
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-[#B8860B] text-white px-2.5 py-1 rounded-full">
-                <Award className="w-3.5 h-3.5" strokeWidth={1.5} />
-                <span>بطل أثر الخير</span>
-              </span>
-            </div>
-            <div className="space-y-1 py-2">
-              <p className="text-xs text-stone-200">فخور بكوني متبرعاً بالدم في سبيل الله</p>
-              <p className="text-lg font-extrabold text-white">
-                {fullName || "متبرع أثر الخير"}
-              </p>
-              <p className="text-xs text-[#FDE68A]">{cityVillage}</p>
-            </div>
-            <div className="flex items-center justify-center gap-4 pt-2 border-t border-white/15 text-xs">
-              <span>
-                الفصيلة: <strong dir="ltr">{bloodType}</strong>
-              </span>
-              <span>•</span>
-              <span>التبرعات: {totalDonations}</span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              downloadElementAsPng(honorCardRef.current, "athar-alkhair-donor-badge.png")
-            }
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#0B4F3B] dark:border-[#10B981] text-[#0B4F3B] dark:text-[#10B981] text-sm font-bold min-h-[44px] cursor-pointer"
-          >
-            <Download className="w-4 h-4" strokeWidth={1.5} />
-            <span>تحميل شارة &quot;بطل أثر الخير&quot;</span>
-          </button>
-
-          <CertificateGenerator
-            type="blood"
-            recipientName={fullName}
-            bloodType={bloodType}
-          />
-        </div>
-      </section>
+      )}
 
       {/* 5-Question Medical Pre-Check Modal */}
       {preCheckOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#0B4F3B] dark:text-[#10B981]">
+              <h3 className="text-lg font-bold text-[#0F5132] dark:text-[#10B981]">
                 فحص الأهلية السريع قبل التبرع
               </h3>
               <button
@@ -1685,7 +1835,7 @@ export default function BloodBankPage() {
                       next[idx] = e.target.checked;
                       setPreCheckAnswers(next);
                     }}
-                    className="mt-1 rounded text-[#0B4F3B]"
+                    className="mt-1 rounded text-[#0F5132]"
                   />
                   <span>{q}</span>
                 </label>
@@ -1695,7 +1845,7 @@ export default function BloodBankPage() {
             <div
               className={`rounded-xl p-3 text-xs sm:text-sm font-semibold flex items-center gap-2 ${
                 allPreCheckPassed
-                  ? "bg-[#0B4F3B]/10 text-[#0B4F3B] dark:text-[#6EE7B7]"
+                  ? "bg-[#0F5132]/10 text-[#0F5132] dark:text-[#6EE7B7]"
                   : "bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200"
               }`}
             >

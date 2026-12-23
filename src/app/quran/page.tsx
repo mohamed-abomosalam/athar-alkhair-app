@@ -116,6 +116,13 @@ function QuranContent() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [showControls, setShowControls] = useState<boolean>(false);
   const [bookmarkPage, setBookmarkPage] = useState<number | null>(null);
+  const [lastRead, setLastRead] = useState<{
+    surahNumber: number;
+    surahName: string;
+    ayahNumber: number;
+    page: number;
+  } | null>(null);
+  const hasUserNavigated = useRef(false);
   const [khatmaDaysPlan, setKhatmaDaysPlan] = useState<7 | 15 | 30>(30);
   const ayahCardRef = useRef<HTMLDivElement>(null);
 
@@ -185,6 +192,24 @@ function QuranContent() {
           setBookmarkPage(p);
           setCurrentPage(p);
         }
+      }
+    }
+
+    const savedFontSize = localStorage.getItem("athar_quran_font_size");
+    if (savedFontSize) {
+      const f = Number(savedFontSize);
+      if (f >= 16 && f <= 36) setFontSize(f);
+    }
+
+    const savedLastRead = localStorage.getItem("athar_last_read_v1");
+    if (savedLastRead) {
+      try {
+        const parsed = JSON.parse(savedLastRead);
+        if (parsed && typeof parsed.page === "number" && parsed.surahName) {
+          setLastRead(parsed);
+        }
+      } catch {
+        // ignore
       }
     }
 
@@ -275,7 +300,29 @@ function QuranContent() {
   const currentPageSurahName = pageAyahs[0]?.surahName ?? "";
   const currentPageJuz = pageAyahs[0]?.j ?? 1;
 
+  const updateFontSize = (nextSize: number) => {
+    const clamped = Math.max(16, Math.min(36, nextSize));
+    setLargePrintMode(false);
+    setFontSize(clamped);
+    localStorage.setItem("athar_quran_font_size", String(clamped));
+  };
+
+  useEffect(() => {
+    if (!hasUserNavigated.current) return;
+    const firstAyah = pageAyahs[0];
+    if (!firstAyah) return;
+    const payload = {
+      surahNumber: firstAyah.surahNumber,
+      surahName: firstAyah.surahName,
+      ayahNumber: firstAyah.ns,
+      page: currentPage,
+    };
+    setLastRead(payload);
+    localStorage.setItem("athar_last_read_v1", JSON.stringify(payload));
+  }, [currentPage, pageAyahs]);
+
   const jumpToSurah = (surahNum: number) => {
+    hasUserNavigated.current = true;
     setSelectedSurahNum(surahNum);
     const target = surahs.find((s) => s.number === surahNum);
     if (target && target.ayahs[0]) {
@@ -284,6 +331,7 @@ function QuranContent() {
   };
 
   const jumpToJuz = (juzNum: number) => {
+    hasUserNavigated.current = true;
     const match = allAyahs.find((a) => a.j === juzNum);
     if (match) {
       setCurrentPage(match.p);
@@ -291,8 +339,14 @@ function QuranContent() {
     }
   };
 
-  const goNextPage = () => setCurrentPage((p) => Math.min(604, p + 1));
-  const goPrevPage = () => setCurrentPage((p) => Math.max(1, p - 1));
+  const goNextPage = () => {
+    hasUserNavigated.current = true;
+    setCurrentPage((p) => Math.min(604, p + 1));
+  };
+  const goPrevPage = () => {
+    hasUserNavigated.current = true;
+    setCurrentPage((p) => Math.max(1, p - 1));
+  };
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.touches[0].clientX;
@@ -697,6 +751,31 @@ function QuranContent() {
       {/* TAB 1: 604-PAGE OFFLINE MUSHAF READER */}
       {tab === "mushaf" && (
         <div className="space-y-4">
+          {lastRead && (
+            <div className="rounded-2xl bg-[#0F5132]/10 dark:bg-[#10B981]/10 border border-[#0F5132]/25 dark:border-[#10B981]/30 p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-[#0F5132] dark:text-[#6EE7B7]">
+                  متابعة القراءة من حيث توقفت
+                </p>
+                <p className="text-xs text-stone-700 dark:text-stone-200 truncate mt-0.5">
+                  {lastRead.surahName} — آية {lastRead.ayahNumber} (صفحة {lastRead.page})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  hasUserNavigated.current = true;
+                  setCurrentPage(lastRead.page);
+                  setSelectedSurahNum(lastRead.surahNumber);
+                  setReadingMode("page");
+                }}
+                className="shrink-0 px-3.5 min-h-[40px] rounded-xl bg-[#0F5132] dark:bg-[#10B981] text-white dark:text-[#071310] text-xs font-bold cursor-pointer"
+              >
+                متابعة
+              </button>
+            </div>
+          )}
+
           {/* Bundled Offline Audio Bar */}
           <div className="rounded-2xl bg-[#0B3B2E] text-white p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -781,6 +860,7 @@ function QuranContent() {
                   max={604}
                   value={currentPage}
                   onChange={(e) => {
+                    hasUserNavigated.current = true;
                     const v = Math.max(1, Math.min(604, Number(e.target.value) || 1));
                     setCurrentPage(v);
                   }}
@@ -870,6 +950,28 @@ function QuranContent() {
                 </button>
               )}
 
+              <div className="inline-flex items-center rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] p-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => updateFontSize(fontSize - 2)}
+                  aria-label="تصغير الخط"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-extrabold hover:bg-white dark:hover:bg-[#0F211C] cursor-pointer"
+                >
+                  A-
+                </button>
+                <span className="text-[11px] font-bold px-1 text-stone-600 dark:text-stone-300">
+                  {fontSize}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateFontSize(fontSize + 2)}
+                  aria-label="تكبير الخط"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-extrabold hover:bg-white dark:hover:bg-[#0F211C] cursor-pointer"
+                >
+                  A+
+                </button>
+              </div>
+
               <button
                 type="button"
                 onClick={() => setShowControls((v) => !v)}
@@ -911,10 +1013,7 @@ function QuranContent() {
                     min={16}
                     max={36}
                     value={fontSize}
-                    onChange={(e) => {
-                      setLargePrintMode(false);
-                      setFontSize(Number(e.target.value));
-                    }}
+                    onChange={(e) => updateFontSize(Number(e.target.value))}
                     className="w-28 accent-[#0B3B2E] cursor-pointer"
                   />
                 </div>

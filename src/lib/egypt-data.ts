@@ -245,6 +245,17 @@ export const INITIAL_DEMO_DONORS: DonorProfile[] = [
     is_paused: false,
     total_donations: 7,
   },
+  {
+    id: "demo-9",
+    full_name: "محمود إبراهيم الشريف",
+    phone: "01055667722",
+    governorate: "الشرقية",
+    city_village: "كفر شريف",
+    blood_type: "B+",
+    last_donation_date: null,
+    is_paused: false,
+    total_donations: 3,
+  },
 ];
 
 export const INITIAL_EMERGENCY_REQUESTS: EmergencyRequest[] = [

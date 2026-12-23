@@ -176,11 +176,11 @@ export function KhairAssistant() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label="مساعد أثر الخير الذكي"
-        className="fixed bottom-20 left-4 z-40 inline-flex items-center gap-2 rounded-full bg-[#0B4F3B] dark:bg-[#10B981] text-white dark:text-[#090F0D] shadow-lg border border-[#B8860B]/40 px-4 py-3 text-sm font-semibold transition-transform active:scale-95 cursor-pointer"
+        aria-label="رفيقك الإيماني"
+        className="fixed bottom-20 left-4 z-40 inline-flex items-center gap-2 rounded-full bg-[#0F5132] dark:bg-[#10B981] text-white dark:text-[#090F0D] shadow-lg border border-[#C8A951]/50 px-3.5 py-2.5 text-xs font-bold transition-transform active:scale-95 cursor-pointer"
       >
-        <MessageSquareHeart className="w-5 h-5 text-[#FDE68A] dark:text-[#090F0D]" strokeWidth={1.5} />
-        <span className="hidden sm:inline">مساعد الخير</span>
+        <MessageSquareHeart className="w-4 h-4 text-[#C8A951] dark:text-[#090F0D]" strokeWidth={1.5} />
+        <span>رفيقك الإيماني</span>
       </button>
 
       <AnimatePresence>

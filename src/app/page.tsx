@@ -18,6 +18,7 @@ import {
 import { BrandLogo } from "@/components/BrandLogo";
 import { HomeExtras } from "@/components/HomeExtras";
 import { EmotionalCompanionCard } from "@/components/EmotionalCompanionCard";
+import { DailyVerseCard } from "@/components/DailyVerseCard";
 import { DECEASED_PRAYERS, SADAQAH_DEDICATION_TEXT } from "@/lib/islamic-data";
 import { toast } from "sonner";
 
@@ -142,6 +143,8 @@ export default function HomePage() {
           </button>
         </div>
       </motion.section>
+
+      <DailyVerseCard />
 
       <EmotionalCompanionCard />
 

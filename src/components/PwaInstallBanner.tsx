@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { Download, X, Smartphone } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
 
@@ -17,15 +18,25 @@ export function PwaInstallBanner() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    // Never show install banner inside Native Android APK
+    if (Capacitor.isNativePlatform()) {
+      setDismissed(true);
+      return;
+    }
+
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     }
 
+    // Never show install banner when already running as standalone PWA
     const isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
 
-    if (isStandalone) return;
+    if (isStandalone) {
+      setDismissed(true);
+      return;
+    }
 
     const alreadyDismissed = sessionStorage.getItem("athar_pwa_banner_dismissed") === "1";
     if (alreadyDismissed) return;
@@ -65,10 +76,10 @@ export function PwaInstallBanner() {
   if (dismissed || (!deferredPrompt && !isIos)) return null;
 
   return (
-    <div className="bg-[#0F4C3A] text-[#FAF8F5] border-b border-[#C5A059]/30 px-4 py-2.5">
+    <div className="bg-[#0F5132] text-[#FAF8F5] border-b border-[#C8A951]/30 px-4 py-2.5">
       <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 text-xs sm:text-sm">
         <div className="flex items-center gap-2.5 min-w-0">
-          <BrandLogo size={32} className="border-[#C5A059]/40" />
+          <BrandLogo size={32} className="border-[#C8A951]/40" />
           <div className="min-w-0">
             <p className="font-bold truncate">ثبّت تطبيق أثر الخير على هاتفك</p>
             {isIos ? (
@@ -88,7 +99,7 @@ export function PwaInstallBanner() {
             <button
               type="button"
               onClick={handleInstall}
-              className="inline-flex items-center gap-1.5 bg-[#C5A059] hover:bg-[#b58f48] text-[#1C1917] font-bold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-[#C8A951] hover:opacity-90 text-[#111827] font-bold px-3 py-1.5 rounded-lg transition-opacity cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
               <span>تثبيت الآن</span>
