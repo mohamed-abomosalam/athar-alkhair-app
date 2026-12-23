@@ -21,28 +21,28 @@ export function Footer() {
   return (
     <footer className="mt-8 border-t border-stone-200 dark:border-[#233830] bg-white dark:bg-[#121E1A] rounded-2xl transition-colors">
       <div className="px-4 py-6 space-y-5">
-        <div className="rounded-2xl bg-[#FAF8F5] dark:bg-[#071310] border border-[#C5A059]/40 dark:border-[#1E3A32] p-6 sm:p-8 text-center">
+        <div className="rounded-2xl bg-[#0F5132] text-white border border-[#C8A951]/60 p-6 sm:p-8 text-center">
           <div className="flex justify-center mb-3">
             <BrandLogo size={52} />
           </div>
-          <p className="font-amiri text-xl sm:text-2xl text-[#0B3B2E] dark:text-[#E2C275] leading-relaxed">
+          <p className="font-amiri text-xl sm:text-2xl text-[#C8A951] leading-relaxed">
             {SADAQAH_DEDICATION_TEXT}
           </p>
-          <p className="font-amiri text-sm sm:text-base text-stone-600 dark:text-stone-300 mt-2 max-w-2xl mx-auto leading-relaxed">
+          <p className="font-amiri text-sm sm:text-base text-stone-100 mt-2 max-w-2xl mx-auto leading-relaxed">
             {DECEASED_PRAYERS[prayerIdx]}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={handlePrayClick}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] hover:opacity-90 text-white dark:text-[#071310] text-sm font-semibold px-5 min-h-[44px] transition-opacity cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#C8A951] hover:opacity-90 text-[#111827] text-sm font-bold px-5 min-h-[44px] transition-opacity cursor-pointer"
             >
-              <Heart className="w-4 h-4 text-[#C5A059] dark:text-[#071310]" strokeWidth={1.5} />
+              <Heart className="w-4 h-4 text-[#0F5132]" strokeWidth={1.5} />
               <span>ادعُ لهما الآن</span>
             </button>
             <Link
               href="/quran"
-              className="inline-flex items-center gap-2 rounded-xl border border-stone-300 dark:border-[#1E3A32] bg-white dark:bg-[#0F211C] hover:bg-stone-100 dark:hover:bg-[#163029] text-stone-800 dark:text-stone-100 text-sm font-semibold px-4 min-h-[44px] transition-colors"
+              className="inline-flex items-center gap-2 rounded-xl border border-[#C8A951]/50 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold px-4 min-h-[44px] transition-colors"
             >
               <span>المشاركة في الختمة الجماعية</span>
             </Link>

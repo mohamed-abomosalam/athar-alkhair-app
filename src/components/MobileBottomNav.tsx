@@ -26,7 +26,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="التنقل السريع"
-      className="shrink-0 z-40 safe-bottom bg-white/95 dark:bg-[#121E1A]/95 backdrop-blur-md border-t border-stone-200 dark:border-[#233830] px-1.5 py-1.5"
+      className="shrink-0 z-40 pb-[env(safe-area-inset-bottom)] bg-white/95 dark:bg-[#121E1A]/95 backdrop-blur-md border-t border-stone-200 dark:border-[#233830] px-1.5 pt-1.5"
     >
       <div className="grid grid-cols-5 gap-1 h-14 items-center">
         {BOTTOM_ITEMS.map((item) => {

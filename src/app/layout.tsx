@@ -12,6 +12,7 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { NativeDeepLinkListener } from "@/components/NativeDeepLinkListener";
 import { PermissionsModal } from "@/components/PermissionsModal";
 import { OwnerAdminModal } from "@/components/OwnerAdminModal";
+import { WebToAppAuthBridge } from "@/components/WebToAppAuthBridge";
 
 export const metadata: Metadata = {
   title: "أثر الخير",
@@ -53,9 +54,10 @@ export default function RootLayout({
 
             {/* Centered WhatsApp / Instagram Native App-Shell Container */}
             <div className="w-full max-w-[480px] h-[100dvh] flex flex-col bg-[#F8F7F4] dark:bg-[#090F0D] sm:border-x sm:border-stone-200 sm:dark:border-[#233830] sm:shadow-2xl relative overflow-hidden">
+              <WebToAppAuthBridge />
               <PwaInstallBanner />
               <Navbar />
-              <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-4 py-4 pb-6 space-y-6">
+              <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-4 py-4 pb-[calc(env(safe-area-inset-bottom)+24px)] space-y-6">
                 {children}
                 <Footer />
               </main>
@@ -64,12 +66,13 @@ export default function RootLayout({
 
             <KhairAssistant />
             <Toaster
-              position="bottom-center"
-              duration={3000}
+              position="top-center"
+              duration={3500}
               closeButton
               richColors
               dir="rtl"
-              offset={{ bottom: "calc(env(safe-area-inset-bottom) + 76px)" }}
+              offset={{ top: "calc(env(safe-area-inset-top) + 64px)" }}
+              toastOptions={{ className: "z-50" }}
             />
           </GlobalAudioProvider>
         </ThemeProvider>

@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/sb-proxy/:path*",
+      "destination": "https://brckslrszgnllvibkmqh.supabase.co/:path*"
+    }
+  ]
+}

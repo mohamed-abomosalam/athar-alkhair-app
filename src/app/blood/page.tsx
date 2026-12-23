@@ -45,7 +45,19 @@ import {
   type DonorProfile,
   type EmergencyRequest,
 } from "@/lib/egypt-data";
-import { getSupabaseClient } from "@/lib/supabase";
+import {
+  getSupabaseClient,
+  withSupabaseRetry,
+  sanitizeNetworkError,
+} from "@/lib/supabase";
+import {
+  isDisposableEmail,
+  DISPOSABLE_EMAIL_ERROR_AR,
+  isStrongPassword,
+  isValidEgyptPhone,
+  isValidBloodType,
+  sanitizeText,
+} from "@/lib/validation";
 import { BrandLogo } from "@/components/BrandLogo";
 import { CertificateGenerator } from "@/components/CertificateGenerator";
 
@@ -61,11 +73,14 @@ export default function BloodBankPage() {
   const [donors, setDonors] = useState<DonorProfile[]>(INITIAL_DEMO_DONORS);
   const [sosList, setSosList] = useState<EmergencyRequest[]>(INITIAL_EMERGENCY_REQUESTS);
 
-  // Auth Gate state
-  const [authTab, setAuthTab] = useState<"register" | "login">("register");
+  // Auth Gate state: explicit 'login' | 'register' | 'verify_otp'
+  const [authMode, setAuthMode] = useState<"login" | "register" | "verify_otp">("register");
   const [signedInUserId, setSignedInUserId] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(false);
   const [registrationSent, setRegistrationSent] = useState<boolean>(false);
+  const [resendCooldown, setResendCooldown] = useState<number>(0);
+  const [otpToken, setOtpToken] = useState<string>("");
+  const [failCooldownUntil, setFailCooldownUntil] = useState<number>(0);
 
   // Login fields
   const [loginIdentifier, setLoginIdentifier] = useState("");
@@ -117,73 +132,116 @@ export default function BloodBankPage() {
   const honorCardRef = useRef<HTMLDivElement>(null);
   const sosCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
+  // 60-second resend cooldown timer
   useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [resendCooldown]);
+
+  useEffect(() => {
+    const hydrateFromProfile = (p: DonorProfile & { username?: string }) => {
+      setMyDonorId(p.id);
+      setFullName(p.full_name);
+      setUsername(p.username ?? "");
+      setBirthDate(p.birth_date ?? "");
+      setPhone(p.phone);
+      setCityVillage(p.city_village);
+      setBloodType(p.blood_type);
+      setLastDonationDate(p.last_donation_date ?? "");
+      setIsPaused(p.is_paused);
+      setTotalDonations(p.total_donations ?? 0);
+    };
+
     const loadData = async () => {
-      const supabase = getSupabaseClient();
-      if (!supabase) {
-        const localSaved = localStorage.getItem("athar_my_donor_profile");
-        if (localSaved) {
-          try {
-            const parsed = JSON.parse(localSaved) as DonorProfile & { username?: string };
-            setSignedInUserId(parsed.user_id ?? "local-user");
-            setMyDonorId(parsed.id);
-            setFullName(parsed.full_name);
-            setUsername(parsed.username ?? "");
-            setBirthDate(parsed.birth_date ?? "");
-            setPhone(parsed.phone);
-            setCityVillage(parsed.city_village);
-            setBloodType(parsed.blood_type);
-            setLastDonationDate(parsed.last_donation_date ?? "");
-            setIsPaused(parsed.is_paused);
-            setTotalDonations(parsed.total_donations ?? 0);
+      // Instant restore from persistent profile cache
+      const cachedProfileRaw =
+        localStorage.getItem("athar_alkhair_profile_v1") ??
+        localStorage.getItem("athar_my_donor_profile");
+      if (cachedProfileRaw) {
+        try {
+          const parsed = JSON.parse(cachedProfileRaw) as DonorProfile & { username?: string };
+          if (parsed.user_id) {
+            setSignedInUserId(parsed.user_id);
+            hydrateFromProfile(parsed);
             setDonors((prev) => [parsed, ...prev.filter((d) => d.id !== parsed.id)]);
-          } catch {
-            // ignore
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      const supabase = getSupabaseClient();
+      if (!supabase) return;
+
+      try {
+        const [donorsRes, sosRes, sessionRes] = await withSupabaseRetry(() =>
+          Promise.all([
+            supabase.from("donors").select("*").order("created_at", { ascending: false }),
+            supabase
+              .from("emergency_requests")
+              .select("*")
+              .eq("is_fulfilled", false)
+              .order("created_at", { ascending: false }),
+            supabase.auth.getSession(),
+          ])
+        );
+
+        if (donorsRes.data && donorsRes.data.length > 0) {
+          setDonors(donorsRes.data as DonorProfile[]);
+        }
+        if (sosRes.data && sosRes.data.length > 0) {
+          setSosList(sosRes.data as EmergencyRequest[]);
+        }
+
+        const user = sessionRes.data.session?.user;
+        if (user && user.email_confirmed_at) {
+          setSignedInUserId(user.id);
+          setUserEmail(user.email ?? "");
+          const mine = (donorsRes.data as (DonorProfile & { username?: string })[] | null)?.find(
+            (d) => d.user_id === user.id
+          );
+          if (mine) {
+            hydrateFromProfile(mine);
+            localStorage.setItem("athar_alkhair_profile_v1", JSON.stringify(mine));
           }
         }
-        return;
-      }
-
-      const [donorsRes, sosRes, sessionRes] = await Promise.all([
-        supabase.from("donors").select("*").order("created_at", { ascending: false }),
-        supabase
-          .from("emergency_requests")
-          .select("*")
-          .eq("is_fulfilled", false)
-          .order("created_at", { ascending: false }),
-        supabase.auth.getSession(),
-      ]);
-
-      if (donorsRes.data && donorsRes.data.length > 0) {
-        setDonors(donorsRes.data as DonorProfile[]);
-      }
-      if (sosRes.data && sosRes.data.length > 0) {
-        setSosList(sosRes.data as EmergencyRequest[]);
-      }
-
-      const user = sessionRes.data.session?.user;
-      if (user) {
-        setSignedInUserId(user.id);
-        setUserEmail(user.email ?? "");
-        const mine = (donorsRes.data as (DonorProfile & { username?: string })[] | null)?.find(
-          (d) => d.user_id === user.id
-        );
-        if (mine) {
-          setMyDonorId(mine.id);
-          setFullName(mine.full_name);
-          setUsername(mine.username ?? "");
-          setBirthDate(mine.birth_date ?? "");
-          setPhone(mine.phone);
-          setCityVillage(mine.city_village);
-          setBloodType(mine.blood_type);
-          setLastDonationDate(mine.last_donation_date ?? "");
-          setIsPaused(mine.is_paused);
-          setTotalDonations(mine.total_donations ?? 0);
-        }
+      } catch {
+        // Keep cached offline data silently
       }
     };
 
     loadData();
+
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    const { data: sub } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if ((event === "SIGNED_IN" || event === "TOKEN_REFRESHED") && session?.user) {
+        if (!session.user.email_confirmed_at) return;
+        setSignedInUserId(session.user.id);
+        setUserEmail(session.user.email ?? "");
+        try {
+          const { data: mine } = await supabase
+            .from("donors")
+            .select("*")
+            .eq("user_id", session.user.id)
+            .maybeSingle();
+          if (mine) {
+            hydrateFromProfile(mine as DonorProfile & { username?: string });
+            localStorage.setItem("athar_alkhair_profile_v1", JSON.stringify(mine));
+          }
+        } catch {
+          // ignore
+        }
+      } else if (event === "SIGNED_OUT") {
+        setSignedInUserId(null);
+        localStorage.removeItem("athar_alkhair_profile_v1");
+      }
+    });
+
+    return () => sub.subscription.unsubscribe();
   }, []);
 
   const checkUsernameUnique = async (nameToCheck: string): Promise<boolean> => {
@@ -213,23 +271,47 @@ export default function BloodBankPage() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (
-      !fullName.trim() ||
-      !username.trim() ||
-      password.length < 6 ||
-      !phone.trim() ||
-      !birthDate ||
-      !cityVillage.trim() ||
-      !userEmail.includes("@")
-    ) {
-      toast.error("يرجى استيفاء جميع الحقول المطلوبة (وكلمة المرور 6 أحرف على الأقل).");
+    if (Date.now() < failCooldownUntil) {
+      toast.error("يرجى الانتظار بضع ثوانٍ قبل إعادة المحاولة.");
+      return;
+    }
+
+    const cleanName = sanitizeText(fullName);
+    const cleanUsername = sanitizeText(username);
+    const cleanCity = sanitizeText(cityVillage);
+    const cleanEmail = userEmail.trim().toLowerCase();
+    const cleanPhone = phone.trim();
+
+    if (!cleanName || !cleanUsername || !birthDate || !cleanCity || !cleanEmail.includes("@")) {
+      toast.error("يرجى استيفاء جميع الحقول المطلوبة بشكل صحيح.");
+      return;
+    }
+
+    if (isDisposableEmail(cleanEmail)) {
+      toast.error(DISPOSABLE_EMAIL_ERROR_AR);
+      return;
+    }
+
+    if (!isStrongPassword(password)) {
+      toast.error("كلمة المرور يجب أن تكون 8 أحرف على الأقل وتحتوي على حروف وأرقام.");
+      return;
+    }
+
+    if (!isValidEgyptPhone(cleanPhone)) {
+      toast.error("يرجى إدخال رقم هاتف مصري صحيح يبدأ بـ 010 أو 011 أو 012 أو 015 (11 رقماً).");
+      return;
+    }
+
+    if (!isValidBloodType(bloodType)) {
+      toast.error("يرجى اختيار فصيلة دم صحيحة.");
       return;
     }
 
     setAuthLoading(true);
-    const available = await checkUsernameUnique(username);
+    const available = await checkUsernameUnique(cleanUsername);
     if (!available) {
       setAuthLoading(false);
+      setFailCooldownUntil(Date.now() + 5000);
       toast.error("اسم المستخدم هذا مستخدم من قبل، يرجى اختيار اسم آخر");
       return;
     }
@@ -239,82 +321,169 @@ export default function BloodBankPage() {
       const localProfile: DonorProfile & { username: string } = {
         id: `donor-${Date.now()}`,
         user_id: "local-user",
-        username: username.trim(),
-        email: userEmail.trim(),
-        full_name: fullName.trim(),
+        username: cleanUsername,
+        email: cleanEmail,
+        full_name: cleanName,
         birth_date: birthDate,
-        phone: phone.trim(),
-        governorate: cityVillage.trim(),
-        city_village: cityVillage.trim(),
+        phone: cleanPhone,
+        governorate: cleanCity,
+        city_village: cleanCity,
         blood_type: bloodType,
         last_donation_date: null,
         is_paused: false,
         total_donations: 0,
       };
-      localStorage.setItem("athar_my_donor_profile", JSON.stringify(localProfile));
-      setSignedInUserId("local-user");
+      localStorage.setItem("athar_alkhair_profile_v1", JSON.stringify(localProfile));
       setMyDonorId(localProfile.id);
       setDonors((prev) => [localProfile, ...prev]);
       setAuthLoading(false);
+      setLoginIdentifier(cleanEmail);
       setRegistrationSent(true);
-      toast.success("تم إنشاء حسابك بنجاح!");
+      setResendCooldown(60);
+      setAuthMode("login");
+      toast.success("تم إنشاء حسابك بنجاح! يرجى تسجيل الدخول.");
       return;
     }
 
     const redirectTarget = Capacitor.isNativePlatform()
-      ? "com.atharalkhair.app://auth-callback"
-      : "https://athar-alkhair-app.vercel.app/blood";
+      ? "atharalkhair://auth/callback"
+      : window.location.origin;
 
-    const { data, error } = await supabase.auth.signUp({
-      email: userEmail.trim(),
-      password,
-      options: {
-        emailRedirectTo: redirectTarget,
-        data: {
-          full_name: fullName.trim(),
-          username: username.trim(),
-          phone: phone.trim(),
-          birth_date: birthDate,
-          blood_type: bloodType,
-          city_village: cityVillage.trim(),
-          governorate: cityVillage.trim(),
-        },
-      },
-    });
-    setAuthLoading(false);
+    try {
+      const { data, error } = await withSupabaseRetry(() =>
+        supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: {
+            emailRedirectTo: redirectTarget,
+            data: {
+              full_name: cleanName,
+              username: cleanUsername,
+              phone: cleanPhone,
+              birth_date: birthDate,
+              blood_type: bloodType,
+              city_village: cleanCity,
+              governorate: cleanCity,
+            },
+          },
+        })
+      );
+      setAuthLoading(false);
 
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
+      if (error) {
+        setFailCooldownUntil(Date.now() + 5000);
+        toast.error(sanitizeNetworkError(error));
+        return;
+      }
 
-    if (data.session && data.user) {
-      setSignedInUserId(data.user.id);
-      await supabase.from("donors").upsert(
-        {
+      if (data.session && data.user && data.user.email_confirmed_at) {
+        setSignedInUserId(data.user.id);
+        const profileRow = {
           user_id: data.user.id,
-          username: username.trim(),
-          email: userEmail.trim(),
-          full_name: fullName.trim(),
+          username: cleanUsername,
+          email: cleanEmail,
+          full_name: cleanName,
           birth_date: birthDate,
-          phone: phone.trim(),
-          governorate: cityVillage.trim(),
-          city_village: cityVillage.trim(),
+          phone: cleanPhone,
+          governorate: cleanCity,
+          city_village: cleanCity,
           blood_type: bloodType,
           is_available: true,
-        },
-        { onConflict: "user_id" }
-      );
-      toast.success("تم التسجيل والدخول بنجاح!");
+        };
+        await supabase.from("donors").upsert(profileRow, { onConflict: "user_id" });
+        localStorage.setItem("athar_alkhair_profile_v1", JSON.stringify(profileRow));
+        toast.success("تم التسجيل والدخول بنجاح!");
+        return;
+      }
+
+      // Immediately unmount registration and switch to login view with pre-filled email
+      setLoginIdentifier(cleanEmail);
+      setRegistrationSent(true);
+      setResendCooldown(60);
+      setAuthMode("login");
+      toast.success("تم إنشاء حسابك بنجاح! تفقد بريدك الإلكتروني لتفعيل الحساب.");
+    } catch (err) {
+      setAuthLoading(false);
+      setFailCooldownUntil(Date.now() + 5000);
+      toast.error(sanitizeNetworkError(err));
+    }
+  };
+
+  const handleResendConfirmation = async () => {
+    if (resendCooldown > 0) return;
+    const targetEmail = (loginIdentifier.includes("@") ? loginIdentifier : userEmail).trim();
+    if (!targetEmail.includes("@")) {
+      toast.error("يرجى إدخال بريدك الإلكتروني لإعادة إرسال رسالة التفعيل.");
       return;
     }
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
 
-    setRegistrationSent(true);
-    toast.success("تم إرسال رابط التفعيل إلى بريدك الإلكتروني بنجاح.");
+    try {
+      setResendCooldown(60);
+      const { error } = await withSupabaseRetry(() =>
+        supabase.auth.resend({
+          type: "signup",
+          email: targetEmail,
+          options: {
+            emailRedirectTo: Capacitor.isNativePlatform()
+              ? "atharalkhair://auth/callback"
+              : window.location.origin,
+          },
+        })
+      );
+      if (error) {
+        toast.error(sanitizeNetworkError(error));
+      } else {
+        toast.success("تمت إعادة إرسال رسالة التفعيل إلى بريدك الإلكتروني.");
+      }
+    } catch (err) {
+      toast.error(sanitizeNetworkError(err));
+    }
+  };
+
+  const handleVerifySignupOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetEmail = (loginIdentifier.includes("@") ? loginIdentifier : userEmail).trim();
+    if (!targetEmail.includes("@") || otpToken.trim().length < 6) {
+      toast.error("يرجى إدخال البريد الإلكتروني ورمز التفعيل المكون من 6 أرقام.");
+      return;
+    }
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    setAuthLoading(true);
+    try {
+      const { data, error } = await withSupabaseRetry(() =>
+        supabase.auth.verifyOtp({
+          email: targetEmail,
+          token: otpToken.trim(),
+          type: "signup",
+        })
+      );
+      setAuthLoading(false);
+
+      if (error || !data.user) {
+        setFailCooldownUntil(Date.now() + 5000);
+        toast.error("رمز التفعيل غير صحيح أو منتهي الصلاحية.");
+        return;
+      }
+
+      setSignedInUserId(data.user.id);
+      setUserEmail(data.user.email ?? targetEmail);
+      toast.success("تم تفعيل حسابك وتسجيل دخولك بنجاح!");
+    } catch (err) {
+      setAuthLoading(false);
+      toast.error(sanitizeNetworkError(err));
+    }
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (Date.now() < failCooldownUntil) {
+      toast.error("يرجى الانتظار بضع ثوانٍ قبل إعادة المحاولة.");
+      return;
+    }
     if (!loginIdentifier.trim() || !loginPassword) {
       toast.error("يرجى إدخال اسم المستخدم أو البريد الإلكتروني وكلمة المرور.");
       return;
@@ -322,38 +491,66 @@ export default function BloodBankPage() {
 
     const supabase = getSupabaseClient();
     if (!supabase) {
-      toast.error("تسجيل الدخول السحابي يتطلب ربط Supabase.");
+      const cached = localStorage.getItem("athar_alkhair_profile_v1");
+      if (cached) {
+        setSignedInUserId("local-user");
+        toast.success("تم تسجيل الدخول بنجاح!");
+        return;
+      }
+      toast.error("تعذّر الاتصال بالخادم حالياً، يرجى التحقق من اتصال الإنترنت.");
       return;
     }
 
     setAuthLoading(true);
-    let emailToUse = loginIdentifier.trim();
-    if (!emailToUse.includes("@")) {
-      const { data: resolvedEmail } = await supabase.rpc("get_email_by_username", {
-        p_username: emailToUse,
-      });
-      if (!resolvedEmail) {
-        setAuthLoading(false);
-        toast.error("اسم المستخدم غير موجود.");
+    try {
+      let emailToUse = loginIdentifier.trim();
+      if (!emailToUse.includes("@")) {
+        const { data: resolvedEmail } = await withSupabaseRetry(() =>
+          Promise.resolve(
+            supabase.rpc("get_email_by_username", { p_username: emailToUse })
+          )
+        );
+        if (!resolvedEmail) {
+          setAuthLoading(false);
+          setFailCooldownUntil(Date.now() + 5000);
+          toast.error("اسم المستخدم غير موجود.");
+          return;
+        }
+        emailToUse = String(resolvedEmail);
+      }
+
+      const { data, error } = await withSupabaseRetry(() =>
+        supabase.auth.signInWithPassword({
+          email: emailToUse,
+          password: loginPassword,
+        })
+      );
+      setAuthLoading(false);
+
+      if (error) {
+        setFailCooldownUntil(Date.now() + 5000);
+        if (error.message.toLowerCase().includes("email not confirmed")) {
+          setRegistrationSent(true);
+        }
+        toast.error(sanitizeNetworkError(error));
         return;
       }
-      emailToUse = String(resolvedEmail);
+
+      if (!data.user || !data.user.email_confirmed_at) {
+        await supabase.auth.signOut();
+        setRegistrationSent(true);
+        toast.error("يرجى تفعيل بريدك الإلكتروني أولاً قبل تسجيل الدخول.");
+        return;
+      }
+
+      setSignedInUserId(data.user.id);
+      setUserEmail(data.user.email ?? emailToUse);
+      toast.success("مرحباً بعودتك في بنك الدم الخيري!");
+    } catch (err) {
+      setAuthLoading(false);
+      setFailCooldownUntil(Date.now() + 5000);
+      toast.error(sanitizeNetworkError(err));
     }
-
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: emailToUse,
-      password: loginPassword,
-    });
-    setAuthLoading(false);
-
-    if (error || !data.user) {
-      toast.error("بيانات الدخول غير صحيحة.");
-      return;
-    }
-
-    setSignedInUserId(data.user.id);
-    setUserEmail(data.user.email ?? "");
-    toast.success("مرحباً بعودتك في بنك الدم الخيري!");
   };
 
   const handleLogout = async () => {
@@ -361,9 +558,11 @@ export default function BloodBankPage() {
     if (supabase) {
       await supabase.auth.signOut();
     }
+    localStorage.removeItem("athar_alkhair_profile_v1");
     localStorage.removeItem("athar_my_donor_profile");
     setSignedInUserId(null);
     setMyDonorId(null);
+    setAuthMode("login");
     toast.success("تم تسجيل الخروج بنجاح.");
   };
 
@@ -595,9 +794,9 @@ export default function BloodBankPage() {
           <div className="grid grid-cols-2 rounded-xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830] p-1">
             <button
               type="button"
-              onClick={() => setAuthTab("register")}
+              onClick={() => setAuthMode("register")}
               className={`min-h-[44px] rounded-lg text-sm font-bold cursor-pointer ${
-                authTab === "register"
+                authMode === "register"
                   ? "bg-[#0B4F3B] text-white"
                   : "text-stone-600 dark:text-stone-300"
               }`}
@@ -606,9 +805,9 @@ export default function BloodBankPage() {
             </button>
             <button
               type="button"
-              onClick={() => setAuthTab("login")}
+              onClick={() => setAuthMode("login")}
               className={`min-h-[44px] rounded-lg text-sm font-bold cursor-pointer ${
-                authTab === "login"
+                authMode === "login" || authMode === "verify_otp"
                   ? "bg-[#0B4F3B] text-white"
                   : "text-stone-600 dark:text-stone-300"
               }`}
@@ -618,12 +817,37 @@ export default function BloodBankPage() {
           </div>
 
           {registrationSent && (
-            <div className="rounded-2xl bg-[#0B4F3B]/10 dark:bg-[#1A2E27] border border-[#0B4F3B]/30 p-4 text-xs sm:text-sm font-semibold text-[#0B4F3B] dark:text-[#6EE7B7] leading-relaxed">
-              تم إرسال رابط التفعيل إلى بريدك الإلكتروني بنجاح. افتح بريدك واضغط على الرابط ليتم تحويلك مباشرة إلى حسابك داخل تطبيق أثر الخير.
+            <div className="rounded-2xl bg-[#0F5132]/10 dark:bg-[#1A2E27] border border-[#0F5132]/40 p-4 space-y-3">
+              <p className="text-xs sm:text-sm font-semibold text-[#0F5132] dark:text-[#6EE7B7] leading-relaxed">
+                تم إنشاء حسابك بنجاح وإرسال رسالة التفعيل إلى بريدك الإلكتروني. يرجى فتح بريدك والضغط على رابط التفعيل (أو إدخال رمز التحقق) ثم تسجيل الدخول.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleResendConfirmation}
+                  disabled={resendCooldown > 0}
+                  className="rounded-xl bg-[#0F5132] text-white text-xs font-bold px-3.5 py-2 cursor-pointer disabled:opacity-50"
+                >
+                  {resendCooldown > 0
+                    ? `إعادة الإرسال خلال ${resendCooldown} ثانية`
+                    : "إعادة إرسال رسالة التفعيل"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAuthMode(authMode === "verify_otp" ? "login" : "verify_otp")
+                  }
+                  className="rounded-xl border border-[#0F5132]/40 text-[#0F5132] dark:text-[#6EE7B7] text-xs font-bold px-3 py-2 cursor-pointer"
+                >
+                  {authMode === "verify_otp"
+                    ? "العودة لتسجيل الدخول"
+                    : "لديّ رمز تفعيل مكون من 6 أرقام"}
+                </button>
+              </div>
             </div>
           )}
 
-          {authTab === "register" ? (
+          {authMode === "register" ? (
             <form onSubmit={handleRegister} className="space-y-4">
               {/* 1. الاسم الكامل */}
               <div>
@@ -668,10 +892,10 @@ export default function BloodBankPage() {
                   <input
                     type={showPassword ? "text" : "password"}
                     required
-                    minLength={6}
+                    minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="6 أحرف على الأقل"
+                    placeholder="8 أحرف وأرقام على الأقل"
                     className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm pl-10"
                   />
                   <button
@@ -765,6 +989,44 @@ export default function BloodBankPage() {
                 {authLoading ? "جاري التسجيل..." : "تسجيل وفتح بنك الدم"}
               </button>
             </form>
+          ) : authMode === "verify_otp" ? (
+            <form onSubmit={handleVerifySignupOtp} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold mb-1">البريد الإلكتروني</label>
+                <input
+                  type="email"
+                  required
+                  dir="ltr"
+                  value={loginIdentifier}
+                  onChange={(e) => setLoginIdentifier(e.target.value)}
+                  placeholder="name@gmail.com"
+                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm text-left"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">
+                  رمز التفعيل المكون من 6 أرقام
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  dir="ltr"
+                  maxLength={8}
+                  value={otpToken}
+                  onChange={(e) => setOtpToken(e.target.value)}
+                  placeholder="123456"
+                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-center text-lg tracking-widest"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full rounded-xl bg-[#0F5132] hover:opacity-90 text-white font-bold min-h-[48px] text-sm cursor-pointer disabled:opacity-60"
+              >
+                {authLoading ? "جاري التفعيل..." : "تفعيل الحساب والدخول"}
+              </button>
+            </form>
           ) : (
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
@@ -810,6 +1072,16 @@ export default function BloodBankPage() {
               >
                 {authLoading ? "جاري الدخول..." : "تسجيل الدخول"}
               </button>
+
+              {!registrationSent && (
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("verify_otp")}
+                  className="w-full text-center text-xs font-bold text-[#0F5132] dark:text-[#6EE7B7] underline cursor-pointer pt-1"
+                >
+                  لديّ رمز تفعيل مكون من 6 أرقام
+                </button>
+              )}
             </form>
           )}
         </div>

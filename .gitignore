@@ -10,6 +10,11 @@ out/
 .env.local
 .env*.local
 
+# Android Keystore Secrets
+android/keystore.properties
+*.jks
+*.keystore
+
 # Debug & OS files
 npm-debug.log*
 .DS_Store
