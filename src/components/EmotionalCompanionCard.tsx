@@ -9,9 +9,9 @@ import {
   type CompanionSession,
 } from "@/lib/emotional-quran-offline";
 import { useGlobalAudio } from "./GlobalAudioProvider";
+import { getApiUrl } from "@/lib/api-url";
 
 const MOOD_CHIPS = Object.keys(MOOD_SESSIONS);
-const NATIVE_COMPANION_URL = "https://athar-alkhair-app.vercel.app/api/companion";
 
 export function EmotionalCompanionCard() {
   const { playTrack } = useGlobalAudio();
@@ -25,7 +25,7 @@ export function EmotionalCompanionCard() {
     try {
       if (Capacitor.isNativePlatform()) {
         const res = await CapacitorHttp.post({
-          url: NATIVE_COMPANION_URL,
+          url: getApiUrl("/api/companion"),
           headers: { "Content-Type": "application/json" },
           data: { mood: moodText },
           connectTimeout: 8000,

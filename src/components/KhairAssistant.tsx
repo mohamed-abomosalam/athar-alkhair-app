@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { getOfflineChatReply, matchesSpecialRule } from "@/lib/offlineChatEngine";
 import { toEgyptTelLink, toEgyptWhatsAppLink } from "@/lib/egypt-data";
+import { getApiUrl } from "@/lib/api-url";
 
 interface MatchedDonorCard {
   id: string;
@@ -46,8 +47,6 @@ const SUGGESTED_QUESTIONS = [
   "ما هي شروط التبرع بالدم؟",
   "كيف أستخدم المصحف والقبلة أوفلاين؟",
 ];
-
-const NATIVE_CHAT_URL = "https://athar-alkhair-app.vercel.app/api/chat";
 
 export function KhairAssistant() {
   const [open, setOpen] = useState(false);
@@ -99,7 +98,7 @@ export function KhairAssistant() {
 
       if (Capacitor.isNativePlatform()) {
         const response = await CapacitorHttp.post({
-          url: NATIVE_CHAT_URL,
+          url: getApiUrl("/api/chat"),
           headers: { "Content-Type": "application/json" },
           data: { messages: payloadMessages, specialContext },
           connectTimeout: 10000,

@@ -50,6 +50,7 @@ import {
   withSupabaseRetry,
   sanitizeNetworkError,
 } from "@/lib/supabase";
+import { getApiUrl } from "@/lib/api-url";
 import {
   isDisposableEmail,
   DISPOSABLE_EMAIL_ERROR_AR,
@@ -108,7 +109,7 @@ export default function BloodBankPage() {
   const [filterBlood, setFilterBlood] = useState<BloodType | "ALL">("ALL");
   const [filterCity, setFilterCity] = useState<string>("");
   const [availableOnly, setAvailableOnly] = useState<boolean>(true);
-  const [includeCompatible, setIncludeCompatible] = useState<boolean>(false);
+  const [includeCompatible, setIncludeCompatible] = useState<boolean>(true);
   const [revealedDonorIds, setRevealedDonorIds] = useState<Record<string, boolean>>({});
   const [revealTimestamps, setRevealTimestamps] = useState<number[]>([]);
 
@@ -242,7 +243,11 @@ export default function BloodBankPage() {
           setDonors(mapped);
         }
         if (sosRes.data && sosRes.data.length > 0) {
-          setSosList(sosRes.data as EmergencyRequest[]);
+          const nowMs = Date.now();
+          const activeSos = (sosRes.data as (EmergencyRequest & { expires_at?: string })[]).filter(
+            (r) => !r.expires_at || new Date(r.expires_at).getTime() > nowMs
+          );
+          setSosList(activeSos);
         }
 
         const user = sessionRes.data.session?.user;
@@ -751,9 +756,7 @@ export default function BloodBankPage() {
         const { data: sessionData } = await supabase.auth.getSession();
         const token = sessionData.session?.access_token;
         if (token) {
-          const endpoint = Capacitor.isNativePlatform()
-            ? "https://athar-alkhair-app.vercel.app/api/donor/delete"
-            : "/api/donor/delete";
+          const endpoint = getApiUrl("/api/donor/delete");
           if (Capacitor.isNativePlatform()) {
             await CapacitorHttp.post({
               url: endpoint,
@@ -865,6 +868,87 @@ export default function BloodBankPage() {
     }
   };
 
+  const handleFulfillSos = async (req: EmergencyRequest) => {
+    setSosList((prev) => prev.filter((item) => item.id !== req.id));
+    const supabase = getSupabaseClient();
+    if (supabase && !req.id.startsWith("sos-")) {
+      await supabase
+        .from("emergency_requests")
+        .update({ is_fulfilled: true })
+        .eq("id", req.id);
+    }
+    toast.success("تم إغلاق حالة الاستغاثة بحمد الله.");
+  };
+
+  const shareAppreciationCard = async () => {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1080;
+      canvas.height = 680;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      ctx.fillStyle = "#0F5132";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = "#C8A951";
+      ctx.lineWidth = 8;
+      ctx.strokeRect(28, 28, canvas.width - 56, canvas.height - 56);
+
+      ctx.fillStyle = "#C8A951";
+      ctx.font = "bold 40px Cairo, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("بطاقة شكر وتقدير — أثر الخير", 540, 125);
+
+      ctx.fillStyle = "#FDE68A";
+      ctx.font = "bold 30px Cairo, sans-serif";
+      ctx.fillText("وسام «منقذ حياة»", 540, 185);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "bold 52px Cairo, sans-serif";
+      ctx.fillText(fullName || "متبرع أثر الخير", 540, 300);
+
+      ctx.fillStyle = "#E5E7EB";
+      ctx.font = "bold 32px Cairo, sans-serif";
+      ctx.fillText(`فصيلة الدم: ${bloodType}   •   عدد التبرعات: ${totalDonations}`, 540, 385);
+
+      ctx.fillStyle = "#FDE68A";
+      ctx.font = "28px Amiri, serif";
+      ctx.fillText("﴿وَمَنْ أَحْيَاهَا فَكَأَنَّمَا أَحْيَا النَّاسَ جَمِيعًا﴾", 540, 490);
+
+      ctx.fillStyle = "#D1FAE5";
+      ctx.font = "22px Cairo, sans-serif";
+      ctx.fillText("صدقة جارية • تطبيق أثر الخير المجاني", 540, 585);
+
+      const dataUrl = canvas.toDataURL("image/png");
+
+      if (Capacitor.isNativePlatform()) {
+        const { Filesystem, Directory } = await import("@capacitor/filesystem");
+        const { Share } = await import("@capacitor/share");
+        const base64Data = dataUrl.split(",")[1];
+        const saved = await Filesystem.writeFile({
+          path: "athar-life-saver-card.png",
+          data: base64Data,
+          directory: Directory.Cache,
+        });
+        await Share.share({
+          title: "بطاقة أثر الخير — منقذ حياة",
+          text: `تشرفت بالتبرع بالدم عبر تطبيق أثر الخير (فصيلة ${bloodType}).`,
+          url: saved.uri,
+        });
+        return;
+      }
+
+      const link = document.createElement("a");
+      link.download = "athar-life-saver-card.png";
+      link.href = dataUrl;
+      link.click();
+      toast.success("تم تحميل بطاقة «منقذ حياة» بدون رقم الهاتف للمشاركة.");
+    } catch {
+      toast.error("تعذر إنشاء بطاقة الشكر حالياً.");
+    }
+  };
+
   const downloadElementAsPng = async (el: HTMLElement | null, filename: string) => {
     if (!el) return;
     try {
@@ -904,7 +988,7 @@ export default function BloodBankPage() {
 
     const normalizedQuery = normalizeArabicSearch(filterCity);
 
-    return donors.filter((d) => {
+    const filtered = donors.filter((d) => {
       const elig = getDonorEligibility(d);
       if (availableOnly && !elig.eligible) return false;
       if (allowedTypes && !allowedTypes.includes(d.blood_type)) return false;
@@ -913,6 +997,13 @@ export default function BloodBankPage() {
         if (!hay.includes(normalizedQuery)) return false;
       }
       return true;
+    });
+
+    if (filterBlood === "ALL") return filtered;
+    return filtered.sort((a, b) => {
+      const aExact = a.blood_type === filterBlood ? 0 : 1;
+      const bExact = b.blood_type === filterBlood ? 0 : 1;
+      return aExact - bExact;
     });
   }, [donors, filterBlood, filterCity, availableOnly, includeCompatible]);
 
@@ -1108,6 +1199,17 @@ export default function BloodBankPage() {
                         >
                           {elig.eligible ? "متاح الآن" : "في فترة راحة طبية"}
                         </span>
+                        {filterBlood !== "ALL" && (
+                          <span
+                            className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              donor.blood_type === filterBlood
+                                ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300"
+                                : "bg-[#C8A951]/20 text-[#926B10] dark:text-[#FDE68A]"
+                            }`}
+                          >
+                            {donor.blood_type === filterBlood ? "مطابق تماماً" : "متبرع متوافق طبياً"}
+                          </span>
+                        )}
                         <span className="text-[10px] opacity-65">
                           {donor.last_donation_date
                             ? `آخر تبرع: ${donor.last_donation_date}`
@@ -1154,7 +1256,7 @@ export default function BloodBankPage() {
                         <a
                           href={toEgyptWhatsAppLink(
                             donor.phone,
-                            `السلام عليكم، نحتاج متبرع دم فصيلة (${donor.blood_type}) بشكل عاجل عبر منصة أثر الخير. هل يمكنك المساعدة؟`
+                            `السلام عليكم، نحتاج متبرع دم فصيلة (${filterBlood !== "ALL" ? filterBlood : donor.blood_type}) في (${donor.city_village || donor.governorate}) بشكل عاجل عبر منصة أثر الخير. هل يمكنك المساعدة؟`
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -1329,6 +1431,14 @@ export default function BloodBankPage() {
                     className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B91C1C] disabled:opacity-60 text-white text-xs font-bold py-2.5 cursor-pointer"
                   >
                     <span>{respondedIds[req.id] ? "تم تسجيل استجابتك ✓" : "أنا في الطريق الآن 🚑"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleFulfillSos(req)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#0F5132]/40 text-[#0F5132] dark:text-[#6EE7B7] text-xs font-bold py-2 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>تم الاكتفاء — إغلاق الحالة</span>
                   </button>
                   <div className="flex items-center gap-2">
                     <a
@@ -1851,6 +1961,15 @@ export default function BloodBankPage() {
                     <span>التبرعات: {totalDonations}</span>
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={shareAppreciationCard}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#C8A951] text-[#111827] text-xs font-extrabold min-h-[44px] cursor-pointer"
+                >
+                  <Award className="w-4 h-4" />
+                  <span>مشاركة بطاقة «منقذ حياة» (بدون رقم الهاتف)</span>
+                </button>
 
                 <button
                   type="button"

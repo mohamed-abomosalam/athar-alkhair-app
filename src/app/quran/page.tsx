@@ -37,6 +37,7 @@ import { QURAN_RECITERS, formatSurahMp3Url } from "@/lib/islamic-data";
 import { getSupabaseClient } from "@/lib/supabase";
 import { offlineDb, type OfflineAudioRecord } from "@/lib/offline-db";
 import { useAtharStore } from "@/store/useAtharStore";
+import { getApiUrl } from "@/lib/api-url";
 import { useGlobalAudio } from "@/components/GlobalAudioProvider";
 import { CertificateGenerator } from "@/components/CertificateGenerator";
 
@@ -760,7 +761,7 @@ function QuranContent() {
 
           if (Capacitor.isNativePlatform()) {
             const res = await CapacitorHttp.post({
-              url: "https://athar-alkhair-app.vercel.app/api/recitation-check",
+              url: getApiUrl("/api/recitation-check"),
               headers: { "Content-Type": "application/json" },
               data: { expectedText, audioBase64: base64, mimeType: "audio/webm" },
             });

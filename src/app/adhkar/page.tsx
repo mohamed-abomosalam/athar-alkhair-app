@@ -80,12 +80,11 @@ const CATEGORIES: {
 ];
 
 const TASBIH_PRESETS = [
-  "سبحان الله",
-  "الحمد لله",
-  "الله أكبر",
-  "لا إله إلا الله",
-  "أستغفر الله العظيم",
-  "اللهم صلِّ على محمد",
+  { phrase: "سبحان الله", target: 33 },
+  { phrase: "الحمد لله", target: 33 },
+  { phrase: "الله أكبر", target: 33 },
+  { phrase: "أستغفر الله", target: 100 },
+  { phrase: "الصلاة على النبي", target: 100 },
 ];
 
 async function triggerHapticTap() {
@@ -114,8 +113,8 @@ export default function AdhkarPage() {
   const [hapticEnabled, setHapticEnabled] = useState(true);
   const [autoAdvance, setAutoAdvance] = useState(true);
 
-  const [tasbihPhrase, setTasbihPhrase] = useState(TASBIH_PRESETS[0]);
-  const [tasbihTarget, setTasbihTarget] = useState<number>(33);
+  const [tasbihPhrase, setTasbihPhrase] = useState(TASBIH_PRESETS[0].phrase);
+  const [tasbihTarget, setTasbihTarget] = useState<number>(TASBIH_PRESETS[0].target);
 
   const {
     adhkarProgress,
@@ -416,38 +415,74 @@ export default function AdhkarPage() {
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {TASBIH_PRESETS.map((phrase) => (
+          {TASBIH_PRESETS.map((preset) => (
             <button
-              key={phrase}
+              key={preset.phrase}
               type="button"
               onClick={() => {
-                setTasbihPhrase(phrase);
+                setTasbihPhrase(preset.phrase);
+                setTasbihTarget(preset.target);
                 resetTasbih();
               }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
-                tasbihPhrase === phrase
+                tasbihPhrase === preset.phrase
                   ? "bg-[#0B4F3B] dark:bg-[#10B981] text-white dark:text-[#090F0D]"
                   : "bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830]"
               }`}
             >
-              {phrase}
+              {preset.phrase} ({preset.target})
             </button>
           ))}
         </div>
 
         <div className="flex flex-col items-center gap-3 py-2">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.93 }}
-            onClick={handleTapTasbih}
-            className="w-40 h-40 rounded-full bg-[#0B4F3B] dark:bg-[#10B981] text-white dark:text-[#090F0D] shadow-lg flex flex-col items-center justify-center gap-1 select-none cursor-pointer border-4 border-[#C8A951]/60"
-          >
-            <span className="text-4xl font-extrabold font-mono">{tasbihCount}</span>
-            <span className="text-xs font-bold opacity-90">{tasbihPhrase}</span>
-            {tasbihTarget > 0 && (
-              <span className="text-[11px] opacity-80">الهدف: {tasbihTarget}</span>
-            )}
-          </motion.button>
+          <div className="relative w-44 h-44 flex items-center justify-center">
+            <svg className="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 180 180">
+              <circle
+                cx="90"
+                cy="90"
+                r="82"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="7"
+                className="text-stone-200 dark:text-[#233830]"
+              />
+              <circle
+                cx="90"
+                cy="90"
+                r="82"
+                fill="none"
+                stroke="#C8A951"
+                strokeWidth="7"
+                strokeLinecap="round"
+                strokeDasharray={2 * Math.PI * 82}
+                strokeDashoffset={
+                  2 *
+                  Math.PI *
+                  82 *
+                  (1 -
+                    Math.min(
+                      1,
+                      tasbihTarget > 0 ? tasbihCount / tasbihTarget : (tasbihCount % 100) / 100
+                    ))
+                }
+                className="transition-all duration-200"
+              />
+            </svg>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.93 }}
+              onClick={handleTapTasbih}
+              className="w-36 h-36 rounded-full bg-[#0B4F3B] dark:bg-[#10B981] text-white dark:text-[#090F0D] shadow-lg flex flex-col items-center justify-center gap-1 select-none cursor-pointer"
+            >
+              <span className="text-4xl font-extrabold font-mono">{tasbihCount}</span>
+              <span className="text-xs font-bold opacity-90">{tasbihPhrase}</span>
+              {tasbihTarget > 0 && (
+                <span className="text-[11px] opacity-80">الهدف: {tasbihTarget}</span>
+              )}
+            </motion.button>
+          </div>
 
           <div className="flex items-center gap-2">
             {[33, 100, 0].map((targetVal) => (

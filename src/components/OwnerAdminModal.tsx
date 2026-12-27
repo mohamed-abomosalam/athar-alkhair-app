@@ -5,8 +5,7 @@ import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { AnimatePresence, motion } from "framer-motion";
 import { ShieldAlert, X, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-
-const NATIVE_ADMIN_URL = "https://athar-alkhair-app.vercel.app/api/admin/reset";
+import { getApiUrl } from "@/lib/api-url";
 
 export function OwnerAdminModal() {
   const [open, setOpen] = useState(false);
@@ -28,13 +27,13 @@ export function OwnerAdminModal() {
       let ok = false;
       if (Capacitor.isNativePlatform()) {
         const res = await CapacitorHttp.post({
-          url: NATIVE_ADMIN_URL,
+          url: getApiUrl("/api/admin/reset"),
           headers: { "Content-Type": "application/json" },
           data: { pin: pin.trim(), target },
         });
         ok = res.status >= 200 && res.status < 300;
       } else {
-        const res = await fetch("/api/admin/reset", {
+        const res = await fetch(getApiUrl("/api/admin/reset"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ pin: pin.trim(), target }),

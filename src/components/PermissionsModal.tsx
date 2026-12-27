@@ -5,11 +5,18 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Bell, MapPin, ShieldCheck, X, CheckCircle2 } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { toast } from "sonner";
+import { MANUAL_CITY_PRESETS, scheduleDailyPrayerNotifications } from "@/lib/prayer-notifications";
 
 export function PermissionsModal() {
   const [open, setOpen] = useState(false);
   const [notifGranted, setNotifGranted] = useState(false);
   const [locGranted, setLocGranted] = useState(false);
+  const [selectedCityId, setSelectedCityId] = useState("cairo");
+
+  useEffect(() => {
+    const savedCity = localStorage.getItem("athar_selected_city");
+    if (savedCity) setSelectedCityId(savedCity);
+  }, []);
 
   const checkStatuses = async () => {
     if (Capacitor.isNativePlatform()) {
@@ -75,7 +82,8 @@ export function PermissionsModal() {
         const granted = res.display === "granted";
         setNotifGranted(granted);
         if (granted) {
-          toast.success("تم تفعيل إشعارات الأذان بنجاح!");
+          await scheduleDailyPrayerNotifications();
+          toast.success("تم تفعيل وجدولة إشعارات الأذان بنجاح!");
         } else {
           toast.error("لم يتم منح إذن الإشعارات.");
         }
@@ -98,20 +106,36 @@ export function PermissionsModal() {
           res.location === "granted" || res.coarseLocation === "granted";
         setLocGranted(granted);
         if (granted) {
+          try {
+            const pos = await Geolocation.getCurrentPosition({
+              enableHighAccuracy: true,
+              timeout: 12000,
+            });
+            localStorage.setItem(
+              "athar_last_gps",
+              JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+            );
+          } catch {
+            // permission granted even if GPS lock takes longer indoors
+          }
           toast.success("تم تفعيل إذن الموقع لحساب المواقيت والقبلة.");
         } else {
-          toast.error("لم يتم منح إذن الموقع.");
+          toast.error("لم يتم منح إذن الموقع. يمكنك اختيار مدينتك يدوياً بالأسفل.");
         }
       } catch {
-        toast.error("تعذر طلب إذن الموقع.");
+        toast.error("تعذر طلب إذن الموقع. يمكنك اختيار مدينتك يدوياً بالأسفل.");
       }
     } else if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        () => {
+        (pos) => {
+          localStorage.setItem(
+            "athar_last_gps",
+            JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+          );
           setLocGranted(true);
           toast.success("تم تحديد الموقع بنجاح.");
         },
-        () => toast.error("لم يتم منح إذن الموقع.")
+        () => toast.error("لم يتم منح إذن الموقع. يمكنك اختيار مدينتك يدوياً بالأسفل.")
       );
     }
   };
@@ -216,6 +240,33 @@ export function PermissionsModal() {
                     تفعيل الآن
                   </button>
                 )}
+
+                <div className="pt-1 space-y-1">
+                  <label className="block text-[11px] font-bold text-stone-600 dark:text-stone-300">
+                    أو اختر مدينتك يدوياً (يعمل دائماً بدون GPS):
+                  </label>
+                  <select
+                    value={selectedCityId}
+                    onChange={(e) => {
+                      const city = MANUAL_CITY_PRESETS.find((c) => c.id === e.target.value);
+                      if (!city) return;
+                      setSelectedCityId(city.id);
+                      localStorage.setItem("athar_selected_city", city.id);
+                      localStorage.setItem(
+                        "athar_last_gps",
+                        JSON.stringify({ lat: city.lat, lng: city.lng })
+                      );
+                      toast.success(`تم حفظ المدينة: ${city.label}`);
+                    }}
+                    className="w-full rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-white dark:bg-[#0F211C] px-3 py-2 text-xs font-bold"
+                  >
+                    {MANUAL_CITY_PRESETS.map((city) => (
+                      <option key={city.id} value={city.id}>
+                        {city.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
 
