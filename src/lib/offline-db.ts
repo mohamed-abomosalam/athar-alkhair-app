@@ -43,10 +43,17 @@ export interface OfflinePrayerScheduleRecord {
   updatedAt: number;
 }
 
+export interface OfflineJsonCacheRecord {
+  key: string;
+  payload: unknown;
+  updatedAt: number;
+}
+
 class AtharOfflineDatabase extends Dexie {
   quranSurahs!: Table<OfflineSurahRecord, number>;
   quranAudio!: Table<OfflineAudioRecord, string>;
   prayerSchedules!: Table<OfflinePrayerScheduleRecord, string>;
+  jsonCache!: Table<OfflineJsonCacheRecord, string>;
 
   constructor() {
     super("AtharAlKhairOfflineDB");
@@ -54,6 +61,12 @@ class AtharOfflineDatabase extends Dexie {
       quranSurahs: "surahNumber, updatedAt",
       quranAudio: "id, reciterId, surahNumber, downloadedAt",
       prayerSchedules: "key, govId, month, year",
+    });
+    this.version(2).stores({
+      quranSurahs: "surahNumber, updatedAt",
+      quranAudio: "id, reciterId, surahNumber, downloadedAt",
+      prayerSchedules: "key, govId, month, year",
+      jsonCache: "key, updatedAt",
     });
   }
 }

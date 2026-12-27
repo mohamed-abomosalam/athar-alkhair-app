@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
-import { Home, BookOpen, Clock, Droplet, LayoutGrid } from "lucide-react";
+import { motion } from "framer-motion";
+import { Home, BookOpen, Sparkles, Droplet, LayoutGrid } from "lucide-react";
 
 const BOTTOM_ITEMS = [
   { href: "/", label: "الرئيسية", icon: Home },
   { href: "/quran", label: "المصحف", icon: BookOpen },
-  { href: "/prayer", label: "الصلاة", icon: Clock },
+  { href: "/adhkar", label: "الأذكار", icon: Sparkles },
   { href: "/blood", label: "بنك الدم", icon: Droplet },
-  { href: "/hub", label: "بوابة الخير", icon: LayoutGrid },
+  { href: "/hub", label: "المزيد", icon: LayoutGrid },
 ];
 
 function triggerNavHaptic() {
@@ -37,12 +38,19 @@ export function MobileBottomNav() {
               key={item.href}
               href={item.href}
               onClick={triggerNavHaptic}
-              className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] py-1 rounded-xl text-[11px] font-bold transition-colors ${
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] py-1 rounded-xl text-[11px] font-bold transition-colors ${
                 active
-                  ? "text-[#0B4F3B] dark:text-[#10B981] bg-[#0B4F3B]/10 dark:bg-[#1A2E27]"
+                  ? "text-[#0B4F3B] dark:text-[#10B981]"
                   : "text-stone-600 dark:text-stone-300 hover:text-[#0B4F3B] dark:hover:text-[#10B981]"
               }`}
             >
+              {active && (
+                <motion.span
+                  layoutId="bottom-nav-indicator"
+                  transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                  className="absolute inset-0 rounded-xl bg-[#0B4F3B]/10 dark:bg-[#1A2E27] -z-10"
+                />
+              )}
               <Icon
                 className={`w-5 h-5 ${
                   item.href === "/blood" && !active ? "text-[#B91C1C] dark:text-red-400" : ""

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -14,12 +14,16 @@ import {
   ArrowLeft,
   Phone,
   Library,
+  Bookmark,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { HomeExtras } from "@/components/HomeExtras";
 import { EmotionalCompanionCard } from "@/components/EmotionalCompanionCard";
 import { DailyVerseCard } from "@/components/DailyVerseCard";
 import { DECEASED_PRAYERS, SADAQAH_DEDICATION_TEXT } from "@/lib/islamic-data";
+import { useAtharStore } from "@/store/useAtharStore";
 import { toast } from "sonner";
 
 const MODULES = [
@@ -81,6 +85,86 @@ const MODULES = [
 
 export default function HomePage() {
   const [prayerIdx, setPrayerIdx] = useState(0);
+  const { lastRead: storeLastRead } = useAtharStore();
+  const [localLastRead, setLocalLastRead] = useState<{ surahName: string; page: number } | null>(null);
+  const [nextPrayerName, setNextPrayerName] = useState("المغرب");
+  const [countdown, setCountdown] = useState("--:--:--");
+
+  const isMorningTime = useMemo(() => {
+    const h = new Date().getHours();
+    return h >= 4 && h < 15;
+  }, []);
+
+  const datesFormatted = useMemo(() => {
+    try {
+      const now = new Date();
+      const hijri = new Intl.DateTimeFormat("ar-EG-u-ca-islamic-umalqura", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }).format(now);
+      const gregorian = new Intl.DateTimeFormat("ar-EG", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+      }).format(now);
+      return { hijri, gregorian };
+    } catch {
+      return { hijri: "", gregorian: "" };
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("athar_last_read_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.surahName && parsed?.page) setLocalLastRead(parsed);
+      }
+    } catch {
+      // ignore
+    }
+
+    const updateTimer = () => {
+      const now = new Date();
+      const schedule = [
+        { name: "الفجر", h: 4, m: 55 },
+        { name: "الظهر", h: 12, m: 5 },
+        { name: "العصر", h: 15, m: 15 },
+        { name: "المغرب", h: 17, m: 35 },
+        { name: "العشاء", h: 18, m: 55 },
+      ];
+      let target: Date | null = null;
+      let targetName = "الفجر";
+      for (const p of schedule) {
+        const d = new Date(now);
+        d.setHours(p.h, p.m, 0, 0);
+        if (d > now) {
+          target = d;
+          targetName = p.name;
+          break;
+        }
+      }
+      if (!target) {
+        target = new Date(now);
+        target.setDate(target.getDate() + 1);
+        target.setHours(4, 55, 0, 0);
+        targetName = "الفجر";
+      }
+      const diff = Math.max(0, Math.floor((target.getTime() - now.getTime()) / 1000));
+      const hh = String(Math.floor(diff / 3600)).padStart(2, "0");
+      const mm = String(Math.floor((diff % 3600) / 60)).padStart(2, "0");
+      const ss = String(diff % 60).padStart(2, "0");
+      setNextPrayerName(targetName);
+      setCountdown(`${hh}:${mm}:${ss}`);
+    };
+
+    updateTimer();
+    const id = setInterval(updateTimer, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const resumeInfo = storeLastRead ?? localLastRead;
 
   const handlePray = () => {
     const prayer = DECEASED_PRAYERS[prayerIdx];
@@ -110,6 +194,80 @@ export default function HomePage() {
             المصحف الشريف بالتفسير الميسر أوفلاين، المكتبة الإسلامية، مواقيت الصلاة والقبلة، وبنك الدم الخيري.
           </p>
 
+          <div className="rounded-2xl bg-[#0B4F3B] text-white p-4 space-y-2 text-right border border-[#C8A951]/40">
+            <div className="flex items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <p className="text-[11px] text-[#FDE68A] font-bold">
+                  {datesFormatted.hijri}
+                </p>
+                <p className="text-[11px] text-stone-200">{datesFormatted.gregorian}</p>
+              </div>
+              <Link
+                href="/prayer"
+                className="text-left rounded-xl bg-white/10 hover:bg-white/15 px-3 py-1.5 transition-colors"
+              >
+                <p className="text-[10px] text-stone-200">الصلاة القادمة: {nextPrayerName}</p>
+                <p className="text-base font-extrabold font-mono text-[#FDE68A]" dir="ltr">
+                  {countdown}
+                </p>
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 pt-1 text-right">
+            <Link
+              href={resumeInfo ? `/quran?page=${resumeInfo.page}` : "/quran"}
+              className="rounded-2xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830] p-3 flex items-center gap-2.5 hover:border-[#0B4F3B]/40"
+            >
+              <Bookmark className="w-5 h-5 text-[#0B4F3B] dark:text-[#10B981] shrink-0" strokeWidth={1.5} />
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold truncate">استكمال القراءة</p>
+                <p className="text-[10px] text-stone-500 dark:text-stone-400 truncate">
+                  {resumeInfo ? `${resumeInfo.surahName} • ص ${resumeInfo.page}` : "المصحف الشريف"}
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href="/quran?page=293"
+              className="rounded-2xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-[#C8A951]/40 p-3 flex items-center gap-2.5"
+            >
+              <Sparkles className="w-5 h-5 text-[#B8860B] dark:text-[#FDE68A] shrink-0" strokeWidth={1.5} />
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold truncate">سورة الكهف</p>
+                <p className="text-[10px] text-stone-500 dark:text-stone-400 truncate">صفحة 293</p>
+              </div>
+            </Link>
+
+            <Link
+              href="/adhkar?category=after_prayer"
+              className="rounded-2xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830] p-3 flex items-center gap-2.5"
+            >
+              <ShieldCheck className="w-5 h-5 text-[#0B4F3B] dark:text-[#10B981] shrink-0" strokeWidth={1.5} />
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold truncate">أذكار بعد الصلاة</p>
+                <p className="text-[10px] text-stone-500 dark:text-stone-400 truncate">تسبيح 33 وآية الكرسي</p>
+              </div>
+            </Link>
+
+            <Link
+              href={isMorningTime ? "/adhkar?category=morning" : "/adhkar?category=evening"}
+              className="rounded-2xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830] p-3 flex items-center gap-2.5"
+            >
+              {isMorningTime ? (
+                <Sun className="w-5 h-5 text-[#B8860B] shrink-0" strokeWidth={1.5} />
+              ) : (
+                <Moon className="w-5 h-5 text-[#B8860B] dark:text-[#FDE68A] shrink-0" strokeWidth={1.5} />
+              )}
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold truncate">
+                  {isMorningTime ? "أذكار الصباح" : "أذكار المساء"}
+                </p>
+                <p className="text-[10px] text-stone-500 dark:text-stone-400 truncate">حصن المسلم</p>
+              </div>
+            </Link>
+          </div>
+
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             <Link
               href="/quran"
@@ -123,7 +281,7 @@ export default function HomePage() {
               className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B91C1C] text-white font-bold px-4 min-h-[44px] text-xs sm:text-sm"
             >
               <Droplet className="w-4 h-4" strokeWidth={1.5} />
-              <span>بنك الدم</span>
+              <span>بنك الدم (أثر الخير)</span>
             </Link>
           </div>
         </div>

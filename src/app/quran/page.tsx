@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
+import useEmblaCarousel from "embla-carousel-react";
 import {
   BookOpen,
   Bookmark,
@@ -26,6 +27,8 @@ import {
   Mic,
   Square,
   Eye,
+  Compass,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import html2canvas from "html2canvas";
@@ -33,6 +36,7 @@ import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { QURAN_RECITERS, formatSurahMp3Url } from "@/lib/islamic-data";
 import { getSupabaseClient } from "@/lib/supabase";
 import { offlineDb, type OfflineAudioRecord } from "@/lib/offline-db";
+import { useAtharStore } from "@/store/useAtharStore";
 import { useGlobalAudio } from "@/components/GlobalAudioProvider";
 import { CertificateGenerator } from "@/components/CertificateGenerator";
 
@@ -86,9 +90,9 @@ const OFFLINE_BUNDLED_AUDIO = [
 type ReaderTheme = "paper" | "sepia" | "oled";
 
 const READER_THEME_STYLES: Record<ReaderTheme, string> = {
-  paper: "bg-[#FAF8F5] text-[#1A1F1C] border-[#C5A059]/40",
+  paper: "bg-[#FDFBF7] text-[#1A1F1C] border-[#C5A059]/40",
   sepia: "bg-[#F4ECD8] text-[#3B2F2F] border-[#C5A059]/50",
-  oled: "bg-[#050505] text-[#F1F5F3] border-[#1E3A32]",
+  oled: "bg-[#0F172A] text-[#F1F5F3] border-[#1E3A32]",
 };
 
 function QuranContent() {
@@ -123,6 +127,19 @@ function QuranContent() {
     page: number;
   } | null>(null);
   const hasUserNavigated = useRef(false);
+  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
+  const [quickJumpTab, setQuickJumpTab] = useState<"surah" | "juz" | "page">("surah");
+  const { setLastRead: syncStoreLastRead, setMushafFontSize: syncStoreFontSize } = useAtharStore();
+  const isThuOrFri = useMemo(() => {
+    const day = new Date().getDay();
+    return day === 4 || day === 5;
+  }, []);
+  const [emblaRef, emblaApi] = useEmblaCarousel({
+    direction: "rtl",
+    loop: false,
+    dragFree: false,
+    startIndex: 1,
+  });
   const [khatmaDaysPlan, setKhatmaDaysPlan] = useState<7 | 15 | 30>(30);
   const ayahCardRef = useRef<HTMLDivElement>(null);
 
@@ -224,19 +241,45 @@ function QuranContent() {
 
     refreshOfflineList();
 
-    Promise.all([
-      fetch("/offline/quran/uthmani.json").then((r) => r.json()),
-      fetch("/offline/quran/tafseer-muyassar.json").then((r) => r.json()),
-    ])
-      .then(([quranData, tafsirData]) => {
+    const loadQuranAssets = async () => {
+      try {
+        if (offlineDb) {
+          const [cachedQ, cachedT] = await Promise.all([
+            offlineDb.jsonCache.get("quran_uthmani_v1"),
+            offlineDb.jsonCache.get("quran_tafsir_v1"),
+          ]);
+          if (cachedQ?.payload && cachedT?.payload) {
+            setSurahs(cachedQ.payload as CompactSurah[]);
+            setTafsirMap(cachedT.payload as Record<string, string>);
+            setLoadingQuran(false);
+            return;
+          }
+        }
+      } catch {
+        // fallback to fetch
+      }
+
+      try {
+        const [quranData, tafsirData] = await Promise.all([
+          fetch("/offline/quran/uthmani.json").then((r) => r.json()),
+          fetch("/offline/quran/tafseer-muyassar.json").then((r) => r.json()),
+        ]);
         setSurahs(quranData as CompactSurah[]);
         setTafsirMap(tafsirData as Record<string, string>);
         setLoadingQuran(false);
-      })
-      .catch(() => {
+        if (offlineDb) {
+          await Promise.all([
+            offlineDb.jsonCache.put({ key: "quran_uthmani_v1", payload: quranData, updatedAt: Date.now() }),
+            offlineDb.jsonCache.put({ key: "quran_tafsir_v1", payload: tafsirData, updatedAt: Date.now() }),
+          ]);
+        }
+      } catch {
         setLoadingQuran(false);
         toast.error("تعذر تحميل المصحف أو التفسير المحلي.");
-      });
+      }
+    };
+
+    loadQuranAssets();
 
     return () => {
       if (offlineAudioRef.current) {
@@ -281,10 +324,52 @@ function QuranContent() {
     return list;
   }, [surahs]);
 
+  const pagesByNumber = useMemo(() => {
+    const map: Record<number, FlatAyah[]> = {};
+    for (const a of allAyahs) {
+      if (!map[a.p]) map[a.p] = [];
+      map[a.p].push(a);
+    }
+    return map;
+  }, [allAyahs]);
+
   const pageAyahs = useMemo(
-    () => allAyahs.filter((a) => a.p === currentPage),
-    [allAyahs, currentPage]
+    () => pagesByNumber[currentPage] ?? [],
+    [pagesByNumber, currentPage]
   );
+
+  const windowPages = useMemo(() => {
+    const list: number[] = [];
+    if (currentPage > 1) list.push(currentPage - 1);
+    list.push(currentPage);
+    if (currentPage < 604) list.push(currentPage + 1);
+    return list;
+  }, [currentPage]);
+
+  useEffect(() => {
+    if (!emblaApi || readingMode !== "page") return;
+    const activeIdx = windowPages.indexOf(currentPage);
+    if (activeIdx >= 0) {
+      emblaApi.reInit();
+      emblaApi.scrollTo(activeIdx, true);
+    }
+  }, [emblaApi, currentPage, windowPages, readingMode]);
+
+  useEffect(() => {
+    if (!emblaApi || readingMode !== "page") return;
+    const onSelect = () => {
+      const idx = emblaApi.selectedScrollSnap();
+      const targetPage = windowPages[idx];
+      if (targetPage && targetPage !== currentPage) {
+        hasUserNavigated.current = true;
+        setCurrentPage(targetPage);
+      }
+    };
+    emblaApi.on("select", onSelect);
+    return () => {
+      emblaApi.off("select", onSelect);
+    };
+  }, [emblaApi, windowPages, currentPage, readingMode]);
 
   const scrollSurah = useMemo(
     () => surahs.find((s) => s.number === selectedSurahNum) ?? surahs[0] ?? null,
@@ -304,6 +389,7 @@ function QuranContent() {
     const clamped = Math.max(16, Math.min(36, nextSize));
     setLargePrintMode(false);
     setFontSize(clamped);
+    syncStoreFontSize(clamped);
     localStorage.setItem("athar_quran_font_size", String(clamped));
   };
 
@@ -318,8 +404,9 @@ function QuranContent() {
       page: currentPage,
     };
     setLastRead(payload);
+    syncStoreLastRead({ ...payload, juz: firstAyah.j });
     localStorage.setItem("athar_last_read_v1", JSON.stringify(payload));
-  }, [currentPage, pageAyahs]);
+  }, [currentPage, pageAyahs, syncStoreLastRead]);
 
   const jumpToSurah = (surahNum: number) => {
     hasUserNavigated.current = true;
@@ -751,6 +838,39 @@ function QuranContent() {
       {/* TAB 1: 604-PAGE OFFLINE MUSHAF READER */}
       {tab === "mushaf" && (
         <div className="space-y-4">
+          {/* Friday Al-Kahf Quick Access Banner */}
+          <div
+            className={`rounded-2xl p-3.5 flex items-center justify-between gap-3 border ${
+              isThuOrFri
+                ? "bg-[#C5A059]/15 border-[#C5A059]/60"
+                : "bg-white dark:bg-[#0F211C] border-stone-200 dark:border-[#1E3A32]"
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Sparkles className="w-5 h-5 text-[#B8860B] dark:text-[#FDE68A] shrink-0" strokeWidth={1.5} />
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
+                  ورد الجمعة — سورة الكهف
+                </p>
+                <p className="text-[11px] text-stone-600 dark:text-stone-300 truncate">
+                  {isThuOrFri ? "نورٌ ما بين الجمعتين • انتقل مباشرة للصفحة 293" : "انتقال سريع إلى سورة الكهف (صفحة 293)"}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                hasUserNavigated.current = true;
+                setCurrentPage(293);
+                setSelectedSurahNum(18);
+                setReadingMode("page");
+              }}
+              className="shrink-0 px-3.5 min-h-[38px] rounded-xl bg-[#C5A059] text-[#1A1F1C] text-xs font-extrabold cursor-pointer"
+            >
+              قراءة الكهف
+            </button>
+          </div>
+
           {lastRead && (
             <div className="rounded-2xl bg-[#0F5132]/10 dark:bg-[#10B981]/10 border border-[#0F5132]/25 dark:border-[#10B981]/30 p-3.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
@@ -974,6 +1094,15 @@ function QuranContent() {
 
               <button
                 type="button"
+                onClick={() => setQuickJumpOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] text-xs font-bold px-3 min-h-[40px] cursor-pointer"
+              >
+                <Compass className="w-4 h-4" strokeWidth={1.5} />
+                <span>انتقال سريع</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowControls((v) => !v)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] text-xs font-bold px-3 min-h-[40px] mr-auto cursor-pointer"
               >
@@ -1143,77 +1272,92 @@ function QuranContent() {
               جاري فتح المصحف الشريف...
             </div>
           ) : readingMode === "page" ? (
-            <div
-              onTouchStart={handleTouchStart}
-              onTouchEnd={handleTouchEnd}
-              onDoubleClick={() => setImmersiveMode((v) => !v)}
-              className={`rounded-3xl border-2 p-5 sm:p-8 shadow-sm transition-colors ${READER_THEME_STYLES[readerTheme]}`}
-            >
-              <div className="flex items-center justify-between text-xs sm:text-sm font-bold pb-4 mb-5 border-b border-current/15">
-                <span>{currentPageSurahName}</span>
-                <button
-                  type="button"
-                  onClick={() => setImmersiveMode((v) => !v)}
-                  className="px-3 py-1 rounded-full bg-[#C5A059]/20 cursor-pointer"
-                  title="اضغط لإخفاء/إظهار شريط الأدوات"
-                >
-                  صفحة {currentPage} من 604 {immersiveMode ? "• إظهار الأدوات" : ""}
-                </button>
-                <span>الجزء {currentPageJuz}</span>
-              </div>
+            <div className="space-y-3">
+              <div ref={emblaRef} className="overflow-hidden rounded-3xl">
+                <div className="flex">
+                  {windowPages.map((pNum) => {
+                    const slideAyahs = pagesByNumber[pNum] ?? [];
+                    const slideSurah = slideAyahs[0]?.surahName ?? currentPageSurahName;
+                    const slideJuz = slideAyahs[0]?.j ?? currentPageJuz;
+                    const isCurrentSlide = pNum === currentPage;
 
-              <div
-                className="font-amiri text-justify leading-[2.3]"
-                style={{ fontSize: `${fontSize}px` }}
-              >
-                {hifzMode ? (
-                  hifzWordsResult.length > 0 ? (
-                    hifzWordsResult.map((w, idx) => (
-                      <span
-                        key={idx}
-                        className={`inline-block mx-1 px-1 rounded ${
-                          w.status === "correct"
-                            ? "text-[#10B981]"
-                            : "bg-amber-200/70 text-amber-900"
-                        }`}
-                      >
-                        {w.word}
-                      </span>
-                    ))
-                  ) : (
-                    pageWords.map((w, idx) => (
-                      <span
-                        key={idx}
-                        onClick={() => setRevealedCount((c) => Math.max(c, idx + 1))}
-                        className={`inline-block mx-1 cursor-pointer transition-all ${
-                          idx < revealedCount ? "" : "blur-sm opacity-35 select-none"
-                        }`}
-                      >
-                        {w}
-                      </span>
-                    ))
-                  )
-                ) : (
-                  pageAyahs.map((ayah) => (
-                    <span
-                      key={ayah.n}
-                      onClick={() => setActiveAyah(ayah)}
-                      className={`cursor-pointer rounded-lg transition-colors hover:bg-[#C5A059]/20 px-0.5 ${
-                        activeAyah?.n === ayah.n ? "bg-[#C5A059]/25" : ""
-                      }`}
-                    >
-                      {ayah.ns === 1 && (
-                        <span className="block text-center font-cairo text-sm sm:text-base font-bold my-4 py-2 rounded-xl bg-[#C5A059]/15 border border-[#C5A059]/40">
-                          {ayah.surahName}
-                        </span>
-                      )}
-                      {ayah.t}{" "}
-                      <span className="inline-block text-[0.65em] font-cairo text-[#C5A059] mx-1">
-                        ﴿{ayah.ns}﴾
-                      </span>{" "}
-                    </span>
-                  ))
-                )}
+                    return (
+                      <div key={pNum} className="flex-[0_0_100%] min-w-0">
+                        <div
+                          onDoubleClick={() => setImmersiveMode((v) => !v)}
+                          className={`rounded-3xl border-2 p-5 sm:p-8 shadow-sm transition-colors ${READER_THEME_STYLES[readerTheme]}`}
+                        >
+                          <div className="flex items-center justify-between text-xs sm:text-sm font-bold pb-4 mb-5 border-b border-current/15">
+                            <span>{slideSurah}</span>
+                            <button
+                              type="button"
+                              onClick={() => setImmersiveMode((v) => !v)}
+                              className="px-3 py-1 rounded-full bg-[#C5A059]/20 cursor-pointer"
+                              title="اضغط لإخفاء/إظهار شريط الأدوات"
+                            >
+                              صفحة {pNum} من 604 {immersiveMode ? "• إظهار الأدوات" : ""}
+                            </button>
+                            <span>الجزء {slideJuz}</span>
+                          </div>
+
+                          <div
+                            className="font-amiri text-justify leading-[2.3]"
+                            style={{ fontSize: `${fontSize}px` }}
+                          >
+                            {isCurrentSlide && hifzMode ? (
+                              hifzWordsResult.length > 0 ? (
+                                hifzWordsResult.map((w, idx) => (
+                                  <span
+                                    key={idx}
+                                    className={`inline-block mx-1 px-1 rounded ${
+                                      w.status === "correct"
+                                        ? "text-[#10B981]"
+                                        : "bg-amber-200/70 text-amber-900"
+                                    }`}
+                                  >
+                                    {w.word}
+                                  </span>
+                                ))
+                              ) : (
+                                pageWords.map((w, idx) => (
+                                  <span
+                                    key={idx}
+                                    onClick={() => setRevealedCount((c) => Math.max(c, idx + 1))}
+                                    className={`inline-block mx-1 cursor-pointer transition-all ${
+                                      idx < revealedCount ? "" : "blur-sm opacity-35 select-none"
+                                    }`}
+                                  >
+                                    {w}
+                                  </span>
+                                ))
+                              )
+                            ) : (
+                              slideAyahs.map((ayah) => (
+                                <span
+                                  key={ayah.n}
+                                  onClick={() => setActiveAyah(ayah)}
+                                  className={`cursor-pointer rounded-lg transition-colors hover:bg-[#C5A059]/20 px-0.5 ${
+                                    activeAyah?.n === ayah.n ? "bg-[#C5A059]/25" : ""
+                                  }`}
+                                >
+                                  {ayah.ns === 1 && (
+                                    <span className="block text-center font-cairo text-sm sm:text-base font-bold my-4 py-2 rounded-xl bg-[#C5A059]/15 border border-[#C5A059]/40">
+                                      {ayah.surahName}
+                                    </span>
+                                  )}
+                                  {ayah.t}{" "}
+                                  <span className="inline-block text-[0.65em] font-cairo text-[#C5A059] mx-1">
+                                    ﴿{ayah.ns}﴾
+                                  </span>{" "}
+                                </span>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               {khatmaRoomParam && khatmaJuzParam && (
@@ -1228,7 +1372,7 @@ function QuranContent() {
                 </div>
               )}
 
-              <div className="mt-8 pt-4 border-t border-current/15 flex items-center justify-between">
+              <div className="mt-4 pt-4 border-t border-current/15 flex items-center justify-between">
                 <button
                   type="button"
                   onClick={goPrevPage}
@@ -1533,6 +1677,118 @@ function QuranContent() {
           )}
         </div>
       )}
+
+      {/* Quick Jump Drawer */}
+      <AnimatePresence>
+        {quickJumpOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[105] bg-black/50 backdrop-blur-sm flex items-end justify-center p-0 sm:p-4"
+            onClick={() => setQuickJumpOpen(false)}
+          >
+            <motion.div
+              initial={{ y: 40 }}
+              animate={{ y: 0 }}
+              exit={{ y: 40 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[480px] rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-5 space-y-4 max-h-[80vh] flex flex-col shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
+                  الانتقال السريع في المصحف
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setQuickJumpOpen(false)}
+                  className="p-2 rounded-xl hover:bg-stone-100 dark:hover:bg-[#1E3A32] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#FAF8F5] dark:bg-[#071310] p-1 border border-stone-200 dark:border-[#1E3A32]">
+                {[
+                  { id: "surah", label: "السور (114)" },
+                  { id: "juz", label: "الأجزاء (30)" },
+                  { id: "page", label: "الصفحة (604)" },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setQuickJumpTab(t.id as "surah" | "juz" | "page")}
+                    className={`py-2 rounded-lg text-xs font-bold cursor-pointer ${
+                      quickJumpTab === t.id
+                        ? "bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310]"
+                        : ""
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
+                {quickJumpTab === "surah" &&
+                  surahs.map((s) => (
+                    <button
+                      key={s.number}
+                      type="button"
+                      onClick={() => {
+                        jumpToSurah(s.number);
+                        setQuickJumpOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold bg-[#FAF8F5] dark:bg-[#071310] hover:bg-[#0B3B2E]/10 cursor-pointer"
+                    >
+                      <span>{s.number}. {s.name}</span>
+                      <span className="text-[11px] text-stone-500">ص {s.ayahs[0]?.p ?? 1}</span>
+                    </button>
+                  ))}
+
+                {quickJumpTab === "juz" &&
+                  Array.from({ length: 30 }, (_, i) => i + 1).map((j) => (
+                    <button
+                      key={j}
+                      type="button"
+                      onClick={() => {
+                        jumpToJuz(j);
+                        setQuickJumpOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold bg-[#FAF8F5] dark:bg-[#071310] hover:bg-[#0B3B2E]/10 cursor-pointer"
+                    >
+                      <span>الجزء {j}</span>
+                      <span className="text-[11px] text-stone-500">انتقال</span>
+                    </button>
+                  ))}
+
+                {quickJumpTab === "page" && (
+                  <div className="grid grid-cols-5 gap-2 p-1">
+                    {Array.from({ length: 604 }, (_, i) => i + 1).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => {
+                          hasUserNavigated.current = true;
+                          setCurrentPage(p);
+                          setQuickJumpOpen(false);
+                        }}
+                        className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                          p === currentPage
+                            ? "bg-[#0B3B2E] text-white border-[#0B3B2E]"
+                            : "border-stone-200 dark:border-[#1E3A32]"
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* TAFSIR AL-MUYASSAR BOTTOM SHEET */}
       <AnimatePresence>

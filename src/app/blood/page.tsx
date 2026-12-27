@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Capacitor } from "@capacitor/core";
+import Link from "next/link";
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { toPng } from "html-to-image";
 import {
   BarChart,
@@ -146,6 +147,8 @@ export default function BloodBankPage() {
   const [respondedIds, setRespondedIds] = useState<Record<string, boolean>>({});
   const [sosResponses, setSosResponses] = useState<Record<string, number>>({});
   const [confirmDonatedModal, setConfirmDonatedModal] = useState(false);
+  const [confirmDeleteModal, setConfirmDeleteModal] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   // Pre-check modal
   const [preCheckOpen, setPreCheckOpen] = useState(false);
@@ -738,6 +741,51 @@ export default function BloodBankPage() {
       total_donations: nextTotal,
     });
     toast.success("تقبل الله منك! تم تفعيل فترة الراحة الطبية 90 يوماً تلقائياً.");
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeletingAccount(true);
+    try {
+      const supabase = getSupabaseClient();
+      if (supabase && signedInUserId) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        if (token) {
+          const endpoint = Capacitor.isNativePlatform()
+            ? "https://athar-alkhair-app.vercel.app/api/donor/delete"
+            : "/api/donor/delete";
+          if (Capacitor.isNativePlatform()) {
+            await CapacitorHttp.post({
+              url: endpoint,
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+              data: {},
+            });
+          } else {
+            await fetch(endpoint, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+            });
+          }
+        }
+        await supabase.auth.signOut();
+      }
+      localStorage.removeItem("athar_alkhair_profile_v1");
+      setSignedInUserId(null);
+      setMyDonorId(null);
+      setConfirmDeleteModal(false);
+      setAuthMode("login");
+      toast.success("تم حذف حساب المتبرع وبياناته نهائياً.");
+    } catch {
+      toast.error("تعذر حذف الحساب حالياً، يرجى المحاولة مرة أخرى.");
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   const handleTogglePause = async () => {
@@ -1544,6 +1592,13 @@ export default function BloodBankPage() {
                     />
                   </div>
 
+                  <p className="text-[11px] text-center text-stone-500 dark:text-stone-400">
+                    بالتسجيل فإنك توافق على{" "}
+                    <Link href="/privacy" className="text-[#0F5132] dark:text-[#10B981] font-bold underline">
+                      سياسة الخصوصية وحماية بيانات المتبرعين
+                    </Link>
+                  </p>
+
                   <button
                     type="submit"
                     disabled={authLoading}
@@ -1763,6 +1818,13 @@ export default function BloodBankPage() {
                       </>
                     )}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteModal(true)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 dark:border-red-900/50 text-[#B91C1C] dark:text-red-400 text-xs font-semibold min-h-[40px] cursor-pointer"
+                  >
+                    <span>حذف الحساب نهائياً</span>
+                  </button>
                 </div>
               </div>
 
@@ -1809,6 +1871,36 @@ export default function BloodBankPage() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Custom Delete Account Confirmation Modal */}
+      {confirmDeleteModal && (
+        <div className="fixed inset-0 z-[105] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-6 space-y-4 shadow-2xl text-center">
+            <AlertTriangle className="w-10 h-10 mx-auto text-[#B91C1C]" />
+            <h3 className="text-lg font-extrabold">حذف حساب المتبرع نهائياً</h3>
+            <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+              سيتم حذف ملفك الشخصي وبياناتك من شبكة بنك الدم بشكل نهائي ولا يمكن التراجع عن هذا الإجراء.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteModal(false)}
+                className="flex-1 rounded-xl border border-stone-300 dark:border-[#233830] text-xs font-bold min-h-[44px] cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={handleDeleteAccount}
+                className="flex-1 rounded-xl bg-[#B91C1C] text-white text-xs font-bold min-h-[44px] cursor-pointer disabled:opacity-60"
+              >
+                {deletingAccount ? "جاري الحذف..." : "تأكيد الحذف"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
