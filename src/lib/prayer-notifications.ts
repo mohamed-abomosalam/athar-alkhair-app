@@ -1,34 +1,131 @@
 import { Capacitor } from "@capacitor/core";
+import { Coordinates, CalculationMethod, PrayerTimes, Madhab } from "adhan";
 
 export interface CityPreset {
   id: string;
   label: string;
+  country: "SA" | "EG";
+  timezone: "Asia/Riyadh" | "Africa/Cairo";
   lat: number;
   lng: number;
 }
 
 export const MANUAL_CITY_PRESETS: CityPreset[] = [
-  { id: "makkah", label: "مكة المكرمة", lat: 21.4225, lng: 39.8262 },
-  { id: "madinah", label: "المدينة المنورة", lat: 24.4672, lng: 39.6111 },
-  { id: "riyadh", label: "الرياض", lat: 24.7136, lng: 46.6753 },
-  { id: "jeddah", label: "جدة", lat: 21.4858, lng: 39.1925 },
-  { id: "dammam", label: "الدمام", lat: 26.4207, lng: 50.0888 },
-  { id: "cairo", label: "القاهرة", lat: 30.0444, lng: 31.2357 },
-  { id: "alexandria", label: "الإسكندرية", lat: 31.2001, lng: 29.9187 },
-  { id: "dakahlia", label: "الدقهلية", lat: 31.0409, lng: 31.3785 },
-  { id: "giza", label: "الجيزة", lat: 30.0131, lng: 31.2089 },
-  { id: "sharqia", label: "الشرقية", lat: 30.5877, lng: 31.502 },
-  { id: "gharbia", label: "الغربية", lat: 30.7865, lng: 31.0004 },
-  { id: "aswan", label: "أسوان", lat: 24.0889, lng: 32.8998 },
+  { id: "madinah", label: "المدينة المنورة", country: "SA", timezone: "Asia/Riyadh", lat: 24.4672, lng: 39.6112 },
+  { id: "makkah", label: "مكة المكرمة", country: "SA", timezone: "Asia/Riyadh", lat: 21.4225, lng: 39.8262 },
+  { id: "riyadh", label: "الرياض", country: "SA", timezone: "Asia/Riyadh", lat: 24.7136, lng: 46.6753 },
+  { id: "jeddah", label: "جدة", country: "SA", timezone: "Asia/Riyadh", lat: 21.4858, lng: 39.1925 },
+  { id: "dammam", label: "الدمام", country: "SA", timezone: "Asia/Riyadh", lat: 26.4207, lng: 50.0888 },
+  { id: "cairo", label: "القاهرة", country: "EG", timezone: "Africa/Cairo", lat: 30.0444, lng: 31.2357 },
+  { id: "alexandria", label: "الإسكندرية", country: "EG", timezone: "Africa/Cairo", lat: 31.2001, lng: 29.9187 },
+  { id: "dakahlia", label: "الدقهلية", country: "EG", timezone: "Africa/Cairo", lat: 31.0409, lng: 31.3785 },
+  { id: "giza", label: "الجيزة", country: "EG", timezone: "Africa/Cairo", lat: 30.0131, lng: 31.2089 },
+  { id: "sharqia", label: "الشرقية", country: "EG", timezone: "Africa/Cairo", lat: 30.5877, lng: 31.502 },
+  { id: "gharbia", label: "الغربية", country: "EG", timezone: "Africa/Cairo", lat: 30.7865, lng: 31.0004 },
+  { id: "aswan", label: "أسوان", country: "EG", timezone: "Africa/Cairo", lat: 24.0889, lng: 32.8998 },
 ];
 
-const DEFAULT_PRAYER_TIMES = [
-  { id: 101, key: "Fajr", title: "أذان الفجر", h: 4, m: 55 },
-  { id: 102, key: "Dhuhr", title: "أذان الظهر", h: 12, m: 5 },
-  { id: 103, key: "Asr", title: "أذان العصر", h: 15, m: 15 },
-  { id: 104, key: "Maghrib", title: "أذان المغرب", h: 17, m: 35 },
-  { id: 105, key: "Isha", title: "أذان العشاء", h: 18, m: 55 },
-];
+export function isSaudiCoordinates(lat: number, lng: number): boolean {
+  return lat >= 16.0 && lat <= 32.5 && lng >= 34.4 && lng <= 56.0;
+}
+
+export function getActiveLocationContext(): {
+  cityLabel: string;
+  country: "SA" | "EG";
+  timezone: "Asia/Riyadh" | "Africa/Cairo";
+  lat: number;
+  lng: number;
+  methodBadge: string;
+} {
+  if (typeof window === "undefined") {
+    const def = MANUAL_CITY_PRESETS[0];
+    return {
+      cityLabel: def.label,
+      country: def.country,
+      timezone: def.timezone,
+      lat: def.lat,
+      lng: def.lng,
+      methodBadge: `تقويم أم القرى — ${def.label}`,
+    };
+  }
+
+  const savedCityId = localStorage.getItem("athar_selected_city");
+  const matchedPreset = MANUAL_CITY_PRESETS.find((c) => c.id === savedCityId);
+
+  let lat = matchedPreset?.lat ?? 24.4672;
+  let lng = matchedPreset?.lng ?? 39.6112;
+  let cityLabel = matchedPreset?.label ?? "المدينة المنورة";
+
+  try {
+    const rawGps = localStorage.getItem("athar_last_gps");
+    if (rawGps) {
+      const parsed = JSON.parse(rawGps) as { lat?: number; lng?: number };
+      if (typeof parsed.lat === "number" && typeof parsed.lng === "number") {
+        lat = parsed.lat;
+        lng = parsed.lng;
+        if (!matchedPreset) cityLabel = "موقعك الحالي (GPS)";
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  const isSA = matchedPreset ? matchedPreset.country === "SA" : isSaudiCoordinates(lat, lng);
+  const country: "SA" | "EG" = isSA ? "SA" : "EG";
+  const timezone: "Asia/Riyadh" | "Africa/Cairo" = isSA ? "Asia/Riyadh" : "Africa/Cairo";
+  const methodBadge = isSA
+    ? `تقويم أم القرى — ${cityLabel}`
+    : `الهيئة المصرية العامة للمساحة — ${cityLabel}`;
+
+  return { cityLabel, country, timezone, lat, lng, methodBadge };
+}
+
+function formatTimeInZone(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(date);
+  } catch {
+    const hh = String(date.getHours()).padStart(2, "0");
+    const mm = String(date.getMinutes()).padStart(2, "0");
+    return `${hh}:${mm}`;
+  }
+}
+
+export function calculateAstronomicalPrayerTimes(
+  date: Date,
+  lat: number,
+  lng: number,
+  country: "SA" | "EG",
+  timezone: "Asia/Riyadh" | "Africa/Cairo"
+) {
+  const params =
+    country === "SA" ? CalculationMethod.UmmAlQura() : CalculationMethod.Egyptian();
+  params.madhab = Madhab.Shafi;
+
+  const pt = new PrayerTimes(new Coordinates(lat, lng), date, params);
+
+  return {
+    timings: {
+      Fajr: formatTimeInZone(pt.fajr, timezone),
+      Sunrise: formatTimeInZone(pt.sunrise, timezone),
+      Dhuhr: formatTimeInZone(pt.dhuhr, timezone),
+      Asr: formatTimeInZone(pt.asr, timezone),
+      Maghrib: formatTimeInZone(pt.maghrib, timezone),
+      Isha: formatTimeInZone(pt.isha, timezone),
+    },
+    dates: {
+      Fajr: pt.fajr,
+      Dhuhr: pt.dhuhr,
+      Asr: pt.asr,
+      Maghrib: pt.maghrib,
+      Isha: pt.isha,
+    },
+  };
+}
 
 export async function scheduleDailyPrayerNotifications(): Promise<number> {
   if (typeof window === "undefined" || !Capacitor.isNativePlatform()) return 0;
@@ -40,37 +137,85 @@ export async function scheduleDailyPrayerNotifications(): Promise<number> {
 
     try {
       await LocalNotifications.createChannel({
-        id: "adhan_channel_v1",
-        name: "تنبيهات الأذان ومواقيت الصلاة",
-        description: "تنبيهات أوقات الصلوات الخمس بصوت الأذان",
+        id: "adhan_adel_katib_v2",
+        name: "أذان الصلوات — الشيخ عادل كاتب",
+        description: "تنبيهات الصلوات بصوت الشيخ عادل كاتب (المسجد النبوي)",
         importance: 5,
         visibility: 1,
-        sound: "adhan.mp3",
+        sound: "adhan_adel_katib",
+        vibration: true,
+      });
+      await LocalNotifications.createChannel({
+        id: "adhan_adel_katib_fajr_v2",
+        name: "أذان الفجر — الشيخ عادل كاتب",
+        description: "تنبيه صلاة الفجر بصوت الشيخ عادل كاتب",
+        importance: 5,
+        visibility: 1,
+        sound: "adhan_adel_katib_fajr",
         vibration: true,
       });
     } catch {
-      // ignore if channel already exists
+      // ignore if channels already exist
     }
 
-    const now = new Date();
-    const notifications = DEFAULT_PRAYER_TIMES.map((p) => {
-      const at = new Date(now);
-      at.setHours(p.h, p.m, 0, 0);
-      if (at <= now) at.setDate(at.getDate() + 1);
-      return {
-        id: p.id,
-        title: p.title,
-        body: "حان الآن موعد الصلاة — حيّ على الصلاة",
-        channelId: "adhan_channel_v1",
-        sound: "adhan.mp3",
-        schedule: { at, allowWhileIdle: true },
-      };
-    });
+    const pending = await LocalNotifications.getPending();
+    if (pending.notifications.length > 0) {
+      await LocalNotifications.cancel({
+        notifications: pending.notifications.map((n) => ({ id: n.id })),
+      });
+    }
 
-    await LocalNotifications.cancel({
-      notifications: DEFAULT_PRAYER_TIMES.map((p) => ({ id: p.id })),
-    });
-    await LocalNotifications.schedule({ notifications });
+    const ctx = getActiveLocationContext();
+    const now = new Date();
+    const notifications: Array<{
+      id: number;
+      title: string;
+      body: string;
+      channelId: string;
+      sound: string;
+      schedule: { at: Date; allowWhileIdle: boolean };
+    }> = [];
+
+    const PRAYER_LABELS: Array<{ key: "Fajr" | "Dhuhr" | "Asr" | "Maghrib" | "Isha"; title: string }> = [
+      { key: "Fajr", title: "أذان الفجر" },
+      { key: "Dhuhr", title: "أذان الظهر" },
+      { key: "Asr", title: "أذان العصر" },
+      { key: "Maghrib", title: "أذان المغرب" },
+      { key: "Isha", title: "أذان العشاء" },
+    ];
+
+    let notifId = 2000;
+    for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+      const targetDate = new Date(now);
+      targetDate.setDate(now.getDate() + dayOffset);
+      const calc = calculateAstronomicalPrayerTimes(
+        targetDate,
+        ctx.lat,
+        ctx.lng,
+        ctx.country,
+        ctx.timezone
+      );
+
+      for (const p of PRAYER_LABELS) {
+        const prayerDate = calc.dates[p.key];
+        notifId += 1;
+        if (prayerDate.getTime() <= now.getTime()) continue;
+
+        const isFajr = p.key === "Fajr";
+        notifications.push({
+          id: notifId,
+          title: `${p.title} — ${ctx.cityLabel}`,
+          body: "حان الآن موعد الصلاة بصوت الشيخ عادل كاتب — حيّ على الصلاة",
+          channelId: isFajr ? "adhan_adel_katib_fajr_v2" : "adhan_adel_katib_v2",
+          sound: isFajr ? "adhan_adel_katib_fajr" : "adhan_adel_katib",
+          schedule: { at: prayerDate, allowWhileIdle: true },
+        });
+      }
+    }
+
+    if (notifications.length > 0) {
+      await LocalNotifications.schedule({ notifications });
+    }
     localStorage.setItem("athar_prayer_notifications_enabled", "1");
     return notifications.length;
   } catch {

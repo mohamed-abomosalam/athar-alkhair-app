@@ -26,9 +26,14 @@ interface KhushuShieldPluginInterface {
 
 const KhushuShield = registerPlugin<KhushuShieldPluginInterface>("KhushuShield");
 import { toast } from "sonner";
-import { EGYPT_GOVERNORATES } from "@/lib/egypt-data";
 import { MUEZZIN_OPTIONS } from "@/lib/islamic-data";
-import { offlineDb, type OfflinePrayerScheduleRecord } from "@/lib/offline-db";
+import {
+  MANUAL_CITY_PRESETS,
+  calculateAstronomicalPrayerTimes,
+  getActiveLocationContext,
+  isSaudiCoordinates,
+  scheduleDailyPrayerNotifications,
+} from "@/lib/prayer-notifications";
 import { QiblaCompass } from "@/components/QiblaCompass";
 
 interface PrayerTimings {
@@ -97,10 +102,10 @@ function getCairoNowParts() {
 }
 
 export default function PrayerPage() {
-  const [selectedGovId, setSelectedGovId] = useState("cairo");
+  const [selectedGovId, setSelectedGovId] = useState("madinah");
   const [coords, setCoords] = useState<{ lat: number; lng: number }>({
-    lat: EGYPT_GOVERNORATES[0].lat,
-    lng: EGYPT_GOVERNORATES[0].lng,
+    lat: MANUAL_CITY_PRESETS[0].lat,
+    lng: MANUAL_CITY_PRESETS[0].lng,
   });
   const [timings, setTimings] = useState<PrayerTimings | null>(null);
   const [hijriDate, setHijriDate] = useState<string>("");
@@ -119,6 +124,10 @@ export default function PrayerPage() {
   const [dndGranted, setDndGranted] = useState(false);
 
   useEffect(() => {
+    const savedCity = localStorage.getItem("athar_selected_city");
+    if (savedCity && MANUAL_CITY_PRESETS.some((c) => c.id === savedCity)) {
+      setSelectedGovId(savedCity);
+    }
     const savedVoice = localStorage.getItem("athar_adhan_voice");
     if (savedVoice && MUEZZIN_OPTIONS.some((m) => m.id === savedVoice)) {
       setMuezzinId(savedVoice);
@@ -184,7 +193,7 @@ export default function PrayerPage() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const selectedGov = useMemo(
-    () => EGYPT_GOVERNORATES.find((g) => g.id === selectedGovId) ?? EGYPT_GOVERNORATES[0],
+    () => MANUAL_CITY_PRESETS.find((g) => g.id === selectedGovId) ?? MANUAL_CITY_PRESETS[0],
     [selectedGovId]
   );
 
@@ -208,108 +217,87 @@ export default function PrayerPage() {
   }, []);
 
   useEffect(() => {
-    const loadMonthlyAndToday = async () => {
-      const cairo = getCairoNowParts();
-      const scheduleKey = `${selectedGovId}_${cairo.monthNum}_${cairo.yearNum}`;
+    const computeToday = () => {
+      const now = new Date();
+      const isSA = selectedGov.country === "SA" || isSaudiCoordinates(coords.lat, coords.lng);
+      const country: "SA" | "EG" = isSA ? "SA" : "EG";
+      const tz: "Asia/Riyadh" | "Africa/Cairo" = isSA ? "Asia/Riyadh" : "Africa/Cairo";
+      const calc = calculateAstronomicalPrayerTimes(now, coords.lat, coords.lng, country, tz);
 
-      if (offlineDb) {
-        const cachedMonth = await offlineDb.prayerSchedules.get(scheduleKey);
-        if (cachedMonth) {
-          const todayEntry =
-            cachedMonth.days.find((d) => d.dateKey === cairo.dateKey) ??
-            cachedMonth.days[0];
-          if (todayEntry) {
-            setTimings(todayEntry.timings);
-            setHijriDate(todayEntry.hijri);
-            setGregorianDate(todayEntry.gregorian);
-            setIsOfflineCached(true);
-            return;
-          }
-        }
-      }
-
+      setTimings(calc.timings);
       try {
-        const res = await fetch(
-          `https://api.aladhan.com/v1/calendar/${cairo.yearNum}/${cairo.monthNum}?latitude=${coords.lat}&longitude=${coords.lng}&method=5&timezonestring=Africa/Cairo`
+        setHijriDate(
+          new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+            timeZone: tz,
+          }).format(now) + " هـ"
         );
-        const json = (await res.json()) as {
-          data?: Array<{
-            timings: PrayerTimings;
-            date: {
-              readable: string;
-              gregorian: { date: string };
-              hijri: { day: string; month: { ar: string }; year: string };
-            };
-          }>;
-        };
-
-        if (json.data && json.data.length > 0) {
-          const days: OfflinePrayerScheduleRecord["days"] = json.data.map((d) => ({
-            dateKey: d.date.gregorian.date,
-            hijri: `${d.date.hijri.day} ${d.date.hijri.month.ar} ${d.date.hijri.year} هـ`,
-            gregorian: d.date.readable,
-            timings: {
-              Fajr: d.timings.Fajr.split(" ")[0],
-              Sunrise: d.timings.Sunrise.split(" ")[0],
-              Dhuhr: d.timings.Dhuhr.split(" ")[0],
-              Asr: d.timings.Asr.split(" ")[0],
-              Maghrib: d.timings.Maghrib.split(" ")[0],
-              Isha: d.timings.Isha.split(" ")[0],
-            },
-          }));
-
-          if (offlineDb) {
-            await offlineDb.prayerSchedules.put({
-              key: scheduleKey,
-              govId: selectedGovId,
-              month: cairo.monthNum,
-              year: cairo.yearNum,
-              days,
-              updatedAt: Date.now(),
-            });
-          }
-
-          const todayEntry = days.find((d) => d.dateKey === cairo.dateKey) ?? days[0];
-          setTimings(todayEntry.timings);
-          setHijriDate(todayEntry.hijri);
-          setGregorianDate(todayEntry.gregorian);
-          setIsOfflineCached(true);
-        }
+        setGregorianDate(
+          new Intl.DateTimeFormat("ar-EG", {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+            timeZone: tz,
+          }).format(now)
+        );
       } catch {
-        toast.error("تعذر جلب مواقيت الصلاة. تأكد من الاتصال بالإنترنت.");
+        setHijriDate("");
+        setGregorianDate("");
       }
+      setIsOfflineCached(true);
     };
 
-    loadMonthlyAndToday();
-  }, [coords, selectedGovId]);
+    computeToday();
+  }, [coords, selectedGov]);
 
   useEffect(() => {
     if (!timings) return;
 
     const updateTimer = () => {
-      const cairo = getCairoNowParts();
-      const nowSeconds = cairo.hours * 3600 + cairo.minutes * 60 + cairo.seconds;
+      const ctx = getActiveLocationContext();
+      const isSA = selectedGov.country === "SA" || isSaudiCoordinates(coords.lat, coords.lng);
+      const tz = isSA ? "Asia/Riyadh" : "Africa/Cairo";
+      const now = new Date();
+      const todayCalc = calculateAstronomicalPrayerTimes(
+        now,
+        coords.lat,
+        coords.lng,
+        isSA ? "SA" : "EG",
+        tz
+      );
+      const list = [
+        { label: "الفجر", date: todayCalc.dates.Fajr },
+        { label: "الظهر", date: todayCalc.dates.Dhuhr },
+        { label: "العصر", date: todayCalc.dates.Asr },
+        { label: "المغرب", date: todayCalc.dates.Maghrib },
+        { label: "العشاء", date: todayCalc.dates.Isha },
+      ];
 
-      const prayers = PRAYER_NAMES.map((p) => {
-        const [hh, mm] = timings[p.key].split(" ")[0].split(":").map(Number);
-        return { ...p, seconds: hh * 3600 + mm * 60 };
-      });
-
-      let upcoming = prayers.find((p) => p.seconds > nowSeconds);
-      let diffSec = 0;
-      if (upcoming) {
-        diffSec = upcoming.seconds - nowSeconds;
-      } else {
-        upcoming = prayers[0];
-        diffSec = 24 * 3600 - nowSeconds + upcoming.seconds;
+      let upcoming = list.find((p) => p.date.getTime() > now.getTime());
+      if (!upcoming) {
+        const tomorrow = new Date(now);
+        tomorrow.setDate(now.getDate() + 1);
+        const tomorrowCalc = calculateAstronomicalPrayerTimes(
+          tomorrow,
+          coords.lat,
+          coords.lng,
+          isSA ? "SA" : "EG",
+          tz
+        );
+        upcoming = { label: "الفجر", date: tomorrowCalc.dates.Fajr };
       }
 
+      const diffSec = Math.max(0, Math.floor((upcoming.date.getTime() - now.getTime()) / 1000));
       const hrs = String(Math.floor(diffSec / 3600)).padStart(2, "0");
       const mins = String(Math.floor((diffSec % 3600) / 60)).padStart(2, "0");
       const secs = String(diffSec % 60).padStart(2, "0");
 
       setNextPrayerLabel(upcoming.label);
       setCountdown(`${hrs}:${mins}:${secs}`);
+      void ctx;
     };
 
     updateTimer();
@@ -322,9 +310,13 @@ export default function PrayerPage() {
       try {
         const { Geolocation } = await import("@capacitor/geolocation");
         await Geolocation.requestPermissions();
-        const pos = await Geolocation.getCurrentPosition();
-        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        toast.success("تم تحديد موقعك بدقة لحساب المواقيت والقبلة.");
+        const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 12000 });
+        const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setCoords(next);
+        localStorage.setItem("athar_last_gps", JSON.stringify(next));
+        await scheduleDailyPrayerNotifications();
+        window.dispatchEvent(new CustomEvent("athar:location-updated"));
+        toast.success("تم تحديد موقعك بدقة وإعادة جدولة المواقيت.");
         return;
       } catch {
         toast.error("تعذر الوصول للموقع. يمكنك اختيار محافظتك من القائمة.");
@@ -338,7 +330,10 @@ export default function PrayerPage() {
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setCoords(next);
+        localStorage.setItem("athar_last_gps", JSON.stringify(next));
+        window.dispatchEvent(new CustomEvent("athar:location-updated"));
         toast.success("تم تحديد موقعك بدقة لحساب المواقيت والقبلة.");
       },
       () => {
@@ -394,8 +389,6 @@ export default function PrayerPage() {
   }, []);
 
   const scheduleAdhanNotifications = async () => {
-    if (!timings) return;
-
     if (typeof window !== "undefined" && "Notification" in window) {
       await Notification.requestPermission().catch(() => undefined);
     }
@@ -403,28 +396,12 @@ export default function PrayerPage() {
     try {
       const { LocalNotifications } = await import("@capacitor/local-notifications");
       await LocalNotifications.requestPermissions();
-      await ensureAdhanChannel();
-
-      const notifications = PRAYER_NAMES.filter((p) => p.isAdhan && adhanEnabled[p.key]).map(
-        (p, idx) => {
-          const [hh, mm] = timings[p.key].split(" ")[0].split(":").map(Number);
-          const at = new Date();
-          at.setHours(hh, mm, 0, 0);
-          if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1);
-          return {
-            id: idx + 10,
-            title: `حان الآن موعد صلاة ${p.label}`,
-            body: `توقيت ${selectedGov.name} — أثر الخير`,
-            channelId: "adhan_channel_v1",
-            sound: "adhan.mp3",
-            schedule: { at, allowWhileIdle: true, repeats: true, every: "day" as const },
-          };
-        }
+      const count = await scheduleDailyPrayerNotifications();
+      toast.success(
+        count > 0
+          ? `تمت جدولة ${count} تنبيه أذان للأيام السبعة القادمة بصوت الشيخ عادل كاتب!`
+          : "تم حفظ تفضيلات تنبيهات الأذان."
       );
-      if (notifications.length > 0) {
-        await LocalNotifications.schedule({ notifications });
-      }
-      toast.success("تمت جدولة تنبيهات الأذان بالخلفية بنجاح!");
     } catch {
       toast.success("تم حفظ تفضيلات تنبيهات الأذان.");
     }
@@ -435,16 +412,16 @@ export default function PrayerPage() {
       try {
         const { LocalNotifications } = await import("@capacitor/local-notifications");
         await LocalNotifications.requestPermissions();
-        await ensureAdhanChannel();
+        await scheduleDailyPrayerNotifications();
         const at = new Date(Date.now() + 5000);
         await LocalNotifications.schedule({
           notifications: [
             {
               id: 999,
-              title: "تجربة صوت الأذان — أثر الخير",
+              title: "تجربة صوت الأذان — الشيخ عادل كاتب",
               body: "الله أكبر الله أكبر — إشعار تجريبي لصوت الأذان",
-              channelId: "adhan_channel_v1",
-              sound: "adhan.mp3",
+              channelId: "adhan_adel_katib_v2",
+              sound: "adhan_adel_katib",
               schedule: { at, allowWhileIdle: true },
             },
           ],
@@ -482,12 +459,26 @@ export default function PrayerPage() {
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={selectedGovId}
-            onChange={(e) => setSelectedGovId(e.target.value)}
+            onChange={async (e) => {
+              const id = e.target.value;
+              const preset = MANUAL_CITY_PRESETS.find((c) => c.id === id);
+              setSelectedGovId(id);
+              if (preset) {
+                localStorage.setItem("athar_selected_city", preset.id);
+                localStorage.setItem(
+                  "athar_last_gps",
+                  JSON.stringify({ lat: preset.lat, lng: preset.lng })
+                );
+                await scheduleDailyPrayerNotifications();
+                window.dispatchEvent(new CustomEvent("athar:location-updated"));
+                toast.success(`تم تحديث المواقيت لـ ${preset.label}`);
+              }
+            }}
             className="rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-white dark:bg-[#0F211C] px-3.5 py-2.5 text-sm font-semibold"
           >
-            {EGYPT_GOVERNORATES.map((g) => (
+            {MANUAL_CITY_PRESETS.map((g) => (
               <option key={g.id} value={g.id}>
-                محافظة {g.name}
+                {g.label}
               </option>
             ))}
           </select>
@@ -507,7 +498,7 @@ export default function PrayerPage() {
         <div className="space-y-1.5 text-center md:text-right">
           <div className="inline-flex items-center gap-1.5 text-xs text-[#E2C275] font-bold">
             <MapPin className="w-4 h-4" strokeWidth={1.5} />
-            <span>{selectedGov.name}</span>
+            <span>{selectedGov.label}</span>
             {isOfflineCached && (
               <span className="inline-flex items-center gap-1 bg-white/10 text-white px-2 py-0.5 rounded-full text-[10px]">
                 <WifiOff className="w-3 h-3" strokeWidth={1.5} />
@@ -590,7 +581,7 @@ export default function PrayerPage() {
       {/* Satellite Qibla Compass */}
       <QiblaCompass
         fallbackCoords={coords}
-        locationLabel={selectedGov.name}
+        locationLabel={selectedGov.label}
       />
 
       {/* Adhan Engine Settings */}

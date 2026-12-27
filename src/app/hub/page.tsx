@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   GitFork,
@@ -15,6 +15,8 @@ import {
   Sun,
   Moon,
   ChevronLeft,
+  Volume2,
+  Square,
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 
@@ -80,6 +82,32 @@ const HUB_FEATURES = [
 export default function HubPage() {
   const { theme, toggleTheme } = useTheme();
   const [vTaps, setVTaps] = useState(0);
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) audioRef.current.pause();
+    };
+  }, []);
+
+  const toggleAdhanPreview = async () => {
+    if (previewPlaying && audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      setPreviewPlaying(false);
+      return;
+    }
+    try {
+      const audio = new Audio("/audio/adhan-adel-katib.mp3");
+      audioRef.current = audio;
+      audio.onended = () => setPreviewPlaying(false);
+      await audio.play();
+      setPreviewPlaying(true);
+    } catch {
+      setPreviewPlaying(false);
+    }
+  };
 
   const handleVersionTap = () => {
     const next = vTaps + 1;
@@ -148,6 +176,22 @@ export default function HubPage() {
             <span>المظهر الحالي: {theme === "dark" ? "داكن" : "فاتح"}</span>
           </span>
           <span className="text-[#0B4F3B] dark:text-[#10B981]">تبديل</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleAdhanPreview}
+          className="w-full flex items-center justify-between rounded-xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-[#C5A059]/40 px-4 min-h-[44px] text-xs font-bold cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            {previewPlaying ? (
+              <Square className="w-4 h-4 text-[#B91C1C]" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-[#0B4F3B] dark:text-[#10B981]" />
+            )}
+            <span>{previewPlaying ? "إيقاف معاينة الأذان" : "معاينة صوت الأذان (الشيخ عادل كاتب)"}</span>
+          </span>
+          <span className="text-[#B8860B] dark:text-[#FDE68A]">{previewPlaying ? "إيقاف" : "تشغيل"}</span>
         </button>
 
         <button

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, MapPin, ShieldCheck, X, CheckCircle2 } from "lucide-react";
+import { Bell, MapPin, ShieldCheck, X, CheckCircle2, Volume2, Square } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { toast } from "sonner";
 import { MANUAL_CITY_PRESETS, scheduleDailyPrayerNotifications } from "@/lib/prayer-notifications";
@@ -11,12 +11,38 @@ export function PermissionsModal() {
   const [open, setOpen] = useState(false);
   const [notifGranted, setNotifGranted] = useState(false);
   const [locGranted, setLocGranted] = useState(false);
-  const [selectedCityId, setSelectedCityId] = useState("cairo");
+  const [selectedCityId, setSelectedCityId] = useState("madinah");
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     const savedCity = localStorage.getItem("athar_selected_city");
     if (savedCity) setSelectedCityId(savedCity);
+    return () => {
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+      }
+    };
   }, []);
+
+  const toggleAdhanPreview = async () => {
+    if (previewPlaying && previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current.currentTime = 0;
+      setPreviewPlaying(false);
+      return;
+    }
+    try {
+      const audio = new Audio("/audio/adhan-adel-katib.mp3");
+      previewAudioRef.current = audio;
+      audio.onended = () => setPreviewPlaying(false);
+      await audio.play();
+      setPreviewPlaying(true);
+    } catch {
+      setPreviewPlaying(false);
+      toast.error("تعذر تشغيل معاينة الأذان.");
+    }
+  };
 
   const checkStatuses = async () => {
     if (Capacitor.isNativePlatform()) {
@@ -115,6 +141,8 @@ export function PermissionsModal() {
               "athar_last_gps",
               JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude })
             );
+            await scheduleDailyPrayerNotifications();
+            window.dispatchEvent(new CustomEvent("athar:location-updated"));
           } catch {
             // permission granted even if GPS lock takes longer indoors
           }
@@ -133,6 +161,7 @@ export function PermissionsModal() {
             JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude })
           );
           setLocGranted(true);
+          window.dispatchEvent(new CustomEvent("athar:location-updated"));
           toast.success("تم تحديد الموقع بنجاح.");
         },
         () => toast.error("لم يتم منح إذن الموقع. يمكنك اختيار مدينتك يدوياً بالأسفل.")
@@ -209,6 +238,24 @@ export function PermissionsModal() {
                     تفعيل الآن
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={toggleAdhanPreview}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#C5A059]/60 bg-white dark:bg-[#0F211C] text-xs font-bold min-h-[38px] cursor-pointer"
+                >
+                  {previewPlaying ? (
+                    <>
+                      <Square className="w-3.5 h-3.5 text-[#B91C1C]" />
+                      <span>إيقاف معاينة الأذان</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="w-4 h-4 text-[#0B3B2E] dark:text-[#10B981]" />
+                      <span>معاينة صوت الأذان (الشيخ عادل كاتب)</span>
+                    </>
+                  )}
+                </button>
               </div>
 
               {/* Location Card */}
@@ -247,7 +294,7 @@ export function PermissionsModal() {
                   </label>
                   <select
                     value={selectedCityId}
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const city = MANUAL_CITY_PRESETS.find((c) => c.id === e.target.value);
                       if (!city) return;
                       setSelectedCityId(city.id);
@@ -256,7 +303,9 @@ export function PermissionsModal() {
                         "athar_last_gps",
                         JSON.stringify({ lat: city.lat, lng: city.lng })
                       );
-                      toast.success(`تم حفظ المدينة: ${city.label}`);
+                      await scheduleDailyPrayerNotifications();
+                      window.dispatchEvent(new CustomEvent("athar:location-updated"));
+                      toast.success(`تم حفظ المدينة وإعادة جدولة المواقيت: ${city.label}`);
                     }}
                     className="w-full rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-white dark:bg-[#0F211C] px-3 py-2 text-xs font-bold"
                   >

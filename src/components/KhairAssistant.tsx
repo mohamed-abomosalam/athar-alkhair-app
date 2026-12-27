@@ -48,6 +48,29 @@ const SUGGESTED_QUESTIONS = [
   "كيف أستخدم المصحف والقبلة أوفلاين؟",
 ];
 
+const ROUTE_ACTIONS: Array<{ path: string; label: string }> = [
+  { path: "/blood", label: "الانتقال إلى بنك الدم" },
+  { path: "/quran", label: "الانتقال إلى المصحف" },
+  { path: "/adhkar", label: "الانتقال إلى الأذكار" },
+  { path: "/prayer", label: "الانتقال إلى مواقيت الصلاة" },
+  { path: "/library", label: "الانتقال إلى المكتبة" },
+  { path: "/radio", label: "الانتقال إلى الإذاعة" },
+  { path: "/hub", label: "الانتقال إلى بوابة الخير" },
+];
+
+function sanitizeChatText(raw: string): string {
+  return raw
+    .replace(/[*`#]+/g, "")
+    .replace(/\/(blood|quran|adhkar|prayer|library|radio|hub)\/?/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function extractChatActions(raw: string): Array<{ path: string; label: string }> {
+  const lower = raw.toLowerCase();
+  return ROUTE_ACTIONS.filter((a) => lower.includes(a.path));
+}
+
 export function KhairAssistant() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -210,7 +233,10 @@ export function KhairAssistant() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-[#F8F7F4] dark:bg-[#090F0D]">
-              {messages.map((msg) => (
+              {messages.map((msg) => {
+                const actions = msg.role === "assistant" ? extractChatActions(msg.text) : [];
+                const cleanText = msg.role === "assistant" ? sanitizeChatText(msg.text) : msg.text;
+                return (
                 <div
                   key={msg.id}
                   className={`flex flex-col ${
@@ -224,7 +250,21 @@ export function KhairAssistant() {
                         : "bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] text-stone-800 dark:text-stone-100"
                     }`}
                   >
-                    {msg.text}
+                    {cleanText}
+                    {actions.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-2.5 pt-2 border-t border-stone-200/70 dark:border-[#233830]">
+                        {actions.map((act) => (
+                          <Link
+                            key={act.path}
+                            href={act.path}
+                            onClick={() => setOpen(false)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-[#0B4F3B] dark:bg-[#10B981] text-white dark:text-[#090F0D] text-[11px] font-bold px-3 py-1.5"
+                          >
+                            {act.label}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {msg.matchedDonors && msg.matchedDonors.length > 0 && (
@@ -321,7 +361,8 @@ export function KhairAssistant() {
                     </span>
                   )}
                 </div>
-              ))}
+                );
+              })}
 
               {loading && (
                 <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400 px-2">

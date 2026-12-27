@@ -135,6 +135,18 @@ export interface MuezzinOption {
 
 export const MUEZZIN_OPTIONS: MuezzinOption[] = [
   {
+    id: "adel_katib",
+    name: "الشيخ عادل كاتب (المسجد النبوي)",
+    location: "المدينة المنورة — صدى الحرم المدمج",
+    audioUrl: "/audio/adhan-adel-katib.mp3",
+  },
+  {
+    id: "adel_katib_fajr",
+    name: "أذان الفجر — الشيخ عادل كاتب",
+    location: "المسجد النبوي الشريف",
+    audioUrl: "/audio/adhan-adel-katib-fajr.mp3",
+  },
+  {
     id: "makkah",
     name: "أذان مكة المكرمة",
     location: "المسجد الحرام — مدمج أوفلاين",

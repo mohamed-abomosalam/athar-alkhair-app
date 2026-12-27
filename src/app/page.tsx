@@ -24,6 +24,10 @@ import { EmotionalCompanionCard } from "@/components/EmotionalCompanionCard";
 import { DailyVerseCard } from "@/components/DailyVerseCard";
 import { DECEASED_PRAYERS, SADAQAH_DEDICATION_TEXT } from "@/lib/islamic-data";
 import { useAtharStore } from "@/store/useAtharStore";
+import {
+  calculateAstronomicalPrayerTimes,
+  getActiveLocationContext,
+} from "@/lib/prayer-notifications";
 import { toast } from "sonner";
 
 const MODULES = [
@@ -87,8 +91,9 @@ export default function HomePage() {
   const [prayerIdx, setPrayerIdx] = useState(0);
   const { lastRead: storeLastRead } = useAtharStore();
   const [localLastRead, setLocalLastRead] = useState<{ surahName: string; page: number } | null>(null);
-  const [nextPrayerName, setNextPrayerName] = useState("المغرب");
+  const [nextPrayerName, setNextPrayerName] = useState("...");
   const [countdown, setCountdown] = useState("--:--:--");
+  const [methodBadge, setMethodBadge] = useState("تقويم أم القرى — المدينة المنورة");
 
   const isMorningTime = useMemo(() => {
     const h = new Date().getHours();
@@ -126,42 +131,54 @@ export default function HomePage() {
     }
 
     const updateTimer = () => {
+      const ctx = getActiveLocationContext();
+      setMethodBadge(ctx.methodBadge);
+
       const now = new Date();
-      const schedule = [
-        { name: "الفجر", h: 4, m: 55 },
-        { name: "الظهر", h: 12, m: 5 },
-        { name: "العصر", h: 15, m: 15 },
-        { name: "المغرب", h: 17, m: 35 },
-        { name: "العشاء", h: 18, m: 55 },
+      const todayCalc = calculateAstronomicalPrayerTimes(
+        now,
+        ctx.lat,
+        ctx.lng,
+        ctx.country,
+        ctx.timezone
+      );
+      const list = [
+        { name: "الفجر", date: todayCalc.dates.Fajr },
+        { name: "الظهر", date: todayCalc.dates.Dhuhr },
+        { name: "العصر", date: todayCalc.dates.Asr },
+        { name: "المغرب", date: todayCalc.dates.Maghrib },
+        { name: "العشاء", date: todayCalc.dates.Isha },
       ];
-      let target: Date | null = null;
-      let targetName = "الفجر";
-      for (const p of schedule) {
-        const d = new Date(now);
-        d.setHours(p.h, p.m, 0, 0);
-        if (d > now) {
-          target = d;
-          targetName = p.name;
-          break;
-        }
+
+      let upcoming = list.find((p) => p.date.getTime() > now.getTime());
+      if (!upcoming) {
+        const tomorrow = new Date(now);
+        tomorrow.setDate(now.getDate() + 1);
+        const tomorrowCalc = calculateAstronomicalPrayerTimes(
+          tomorrow,
+          ctx.lat,
+          ctx.lng,
+          ctx.country,
+          ctx.timezone
+        );
+        upcoming = { name: "الفجر", date: tomorrowCalc.dates.Fajr };
       }
-      if (!target) {
-        target = new Date(now);
-        target.setDate(target.getDate() + 1);
-        target.setHours(4, 55, 0, 0);
-        targetName = "الفجر";
-      }
-      const diff = Math.max(0, Math.floor((target.getTime() - now.getTime()) / 1000));
+
+      const diff = Math.max(0, Math.floor((upcoming.date.getTime() - now.getTime()) / 1000));
       const hh = String(Math.floor(diff / 3600)).padStart(2, "0");
       const mm = String(Math.floor((diff % 3600) / 60)).padStart(2, "0");
       const ss = String(diff % 60).padStart(2, "0");
-      setNextPrayerName(targetName);
+      setNextPrayerName(upcoming.name);
       setCountdown(`${hh}:${mm}:${ss}`);
     };
 
     updateTimer();
     const id = setInterval(updateTimer, 1000);
-    return () => clearInterval(id);
+    window.addEventListener("athar:location-updated", updateTimer);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("athar:location-updated", updateTimer);
+    };
   }, []);
 
   const resumeInfo = storeLastRead ?? localLastRead;
@@ -212,6 +229,9 @@ export default function HomePage() {
                 </p>
               </Link>
             </div>
+            <p className="text-[10px] text-emerald-100/90 font-semibold pt-1 border-t border-white/15">
+              {methodBadge}
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 pt-1 text-right">
