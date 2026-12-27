@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Heart, Phone, MessageCircle, ShieldCheck, Code2 } from "lucide-react";
 import { toast } from "sonner";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -70,6 +71,12 @@ export default function AboutPage() {
             صُممت المنصة لتكون رفيقاً إيمانياً وإنسانياً متكاملاً يعمل بدون إنترنت، دون أي استغلال تجاري أو
             إعلانات مزعجة.
           </p>
+          <Link
+            href="/privacy"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B3B2E] dark:text-[#10B981] underline underline-offset-4"
+          >
+            <span>سياسة الخصوصية وحماية بيانات المتبرعين</span>
+          </Link>
         </div>
 
         <div className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-6 space-y-4">

@@ -210,7 +210,10 @@ export default function BloodBankPage() {
       try {
         const [donorsRes, sosRes, sessionRes] = await withSupabaseRetry(() =>
           Promise.all([
-            supabase.from("donors").select("*").order("created_at", { ascending: false }),
+            supabase
+              .from("public_donors")
+              .select("id,full_name,blood_type,governorate,city_village,is_paused,is_available,last_donation_date,total_donations,masked_phone")
+              .limit(100),
             supabase
               .from("emergency_requests")
               .select("*")
@@ -221,7 +224,19 @@ export default function BloodBankPage() {
         );
 
         if (donorsRes.data && donorsRes.data.length > 0) {
-          setDonors(donorsRes.data as DonorProfile[]);
+          const mapped = donorsRes.data.map((row: Record<string, unknown>) => ({
+            id: String(row.id ?? ""),
+            full_name: String(row.full_name ?? ""),
+            blood_type: (row.blood_type as BloodType) ?? "O+",
+            governorate: String(row.governorate ?? ""),
+            city_village: String(row.city_village ?? ""),
+            is_paused: Boolean(row.is_paused),
+            is_available: row.is_available !== false,
+            last_donation_date: row.last_donation_date ? String(row.last_donation_date) : undefined,
+            total_donations: Number(row.total_donations ?? 0),
+            phone: String(row.masked_phone ?? "010••••••00"),
+          })) as DonorProfile[];
+          setDonors(mapped);
         }
         if (sosRes.data && sosRes.data.length > 0) {
           setSosList(sosRes.data as EmergencyRequest[]);
@@ -231,10 +246,13 @@ export default function BloodBankPage() {
         if (user && user.email_confirmed_at) {
           setSignedInUserId(user.id);
           setUserEmail(user.email ?? "");
-          const mine = (donorsRes.data as (DonorProfile & { username?: string })[] | null)?.find(
-            (d) => d.user_id === user.id
-          );
-          if (mine) {
+          const ownRes = await supabase
+            .from("donors")
+            .select("*")
+            .eq("user_id", user.id)
+            .maybeSingle();
+          if (ownRes.data) {
+            const mine = ownRes.data as DonorProfile & { username?: string };
             hydrateFromProfile(mine);
             localStorage.setItem("athar_alkhair_profile_v1", JSON.stringify(mine));
           }
@@ -275,7 +293,7 @@ export default function BloodBankPage() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  const handleRevealDonorPhone = (donorId: string) => {
+  const handleRevealDonorPhone = async (donorId: string) => {
     if (revealedDonorIds[donorId]) return;
     const now = Date.now();
     const recent = revealTimestamps.filter((ts) => now - ts < 60000);
@@ -283,6 +301,25 @@ export default function BloodBankPage() {
       toast.error("تم الوصول للحد المؤقت لكشف الأرقام. يرجى الانتظار دقيقة واحدة.");
       return;
     }
+
+    if (!donorId.startsWith("demo-")) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        try {
+          const { data: realPhone } = await supabase.rpc("reveal_donor_contact", {
+            p_donor_id: donorId,
+          });
+          if (typeof realPhone === "string" && realPhone.trim()) {
+            setDonors((prev) =>
+              prev.map((d) => (d.id === donorId ? { ...d, phone: realPhone.trim() } : d))
+            );
+          }
+        } catch {
+          // fallback to existing phone if RPC unavailable
+        }
+      }
+    }
+
     setRevealTimestamps([...recent, now]);
     setRevealedDonorIds((prev) => ({ ...prev, [donorId]: true }));
   };
