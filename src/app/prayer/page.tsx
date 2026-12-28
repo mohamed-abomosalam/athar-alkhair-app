@@ -347,16 +347,24 @@ export default function PrayerPage() {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
       setPreviewPlaying(false);
+      window.dispatchEvent(new CustomEvent("athar:adhan-stopped"));
       return;
     }
 
     const selectedMuezzin =
       MUEZZIN_OPTIONS.find((m) => m.id === muezzinId) ?? MUEZZIN_OPTIONS[0];
+    const audioUrl =
+      nextPrayerLabel === "الفجر" || selectedMuezzin.id === "fajr"
+        ? selectedMuezzin.fajrSound
+        : selectedMuezzin.standardSound;
 
     try {
-      const audio = new Audio(selectedMuezzin.audioUrl);
+      const audio = new Audio(audioUrl);
       audioRef.current = audio;
-      audio.onended = () => setPreviewPlaying(false);
+      audio.onended = () => {
+        setPreviewPlaying(false);
+        window.dispatchEvent(new CustomEvent("athar:adhan-stopped"));
+      };
       await audio.play();
       setPreviewPlaying(true);
       toast.success(`تشغيل: ${selectedMuezzin.name}`);

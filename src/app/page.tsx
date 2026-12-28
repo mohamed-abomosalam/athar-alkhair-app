@@ -25,8 +25,10 @@ import { DailyVerseCard } from "@/components/DailyVerseCard";
 import { DECEASED_PRAYERS, SADAQAH_DEDICATION_TEXT } from "@/lib/islamic-data";
 import { useAtharStore } from "@/store/useAtharStore";
 import {
+  MANUAL_CITY_PRESETS,
   calculateAstronomicalPrayerTimes,
   getActiveLocationContext,
+  scheduleDailyPrayerNotifications,
 } from "@/lib/prayer-notifications";
 import { toast } from "sonner";
 
@@ -94,6 +96,7 @@ export default function HomePage() {
   const [nextPrayerName, setNextPrayerName] = useState("...");
   const [countdown, setCountdown] = useState("--:--:--");
   const [methodBadge, setMethodBadge] = useState("تقويم أم القرى — المدينة المنورة");
+  const [selectedCityId, setSelectedCityId] = useState("madinah");
 
   const isMorningTime = useMemo(() => {
     const h = new Date().getHours();
@@ -121,6 +124,10 @@ export default function HomePage() {
 
   useEffect(() => {
     try {
+      const savedCity = localStorage.getItem("athar_selected_city");
+      if (savedCity && MANUAL_CITY_PRESETS.some((c) => c.id === savedCity)) {
+        setSelectedCityId(savedCity);
+      }
       const raw = localStorage.getItem("athar_last_read_v1");
       if (raw) {
         const parsed = JSON.parse(raw);
@@ -229,9 +236,35 @@ export default function HomePage() {
                 </p>
               </Link>
             </div>
-            <p className="text-[10px] text-emerald-100/90 font-semibold pt-1 border-t border-white/15">
-              {methodBadge}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/15">
+              <p className="text-[10px] text-emerald-100/90 font-semibold">
+                {methodBadge}
+              </p>
+              <select
+                aria-label="اختيار الموقع يدوياً"
+                value={selectedCityId}
+                onChange={async (e) => {
+                  const city = MANUAL_CITY_PRESETS.find((c) => c.id === e.target.value);
+                  if (!city) return;
+                  setSelectedCityId(city.id);
+                  localStorage.setItem("athar_selected_city", city.id);
+                  localStorage.setItem(
+                    "athar_last_gps",
+                    JSON.stringify({ lat: city.lat, lng: city.lng })
+                  );
+                  await scheduleDailyPrayerNotifications();
+                  window.dispatchEvent(new CustomEvent("athar:location-updated"));
+                  toast.success(`تم تحديث المواقيت والقبلة لـ ${city.label}`);
+                }}
+                className="rounded-lg bg-white/15 text-white text-[11px] font-bold px-2 py-1 border border-white/20 cursor-pointer"
+              >
+                {MANUAL_CITY_PRESETS.map((c) => (
+                  <option key={c.id} value={c.id} className="text-[#111827]">
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 pt-1 text-right">

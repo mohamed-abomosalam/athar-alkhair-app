@@ -16,6 +16,11 @@ export const MANUAL_CITY_PRESETS: CityPreset[] = [
   { id: "riyadh", label: "الرياض", country: "SA", timezone: "Asia/Riyadh", lat: 24.7136, lng: 46.6753 },
   { id: "jeddah", label: "جدة", country: "SA", timezone: "Asia/Riyadh", lat: 21.4858, lng: 39.1925 },
   { id: "dammam", label: "الدمام", country: "SA", timezone: "Asia/Riyadh", lat: 26.4207, lng: 50.0888 },
+  { id: "taif", label: "الطائف", country: "SA", timezone: "Asia/Riyadh", lat: 21.2703, lng: 40.4158 },
+  { id: "yanbu", label: "ينبع", country: "SA", timezone: "Asia/Riyadh", lat: 24.0895, lng: 38.0618 },
+  { id: "tabuk", label: "تبوك", country: "SA", timezone: "Asia/Riyadh", lat: 28.3835, lng: 36.5662 },
+  { id: "qassim", label: "القصيم", country: "SA", timezone: "Asia/Riyadh", lat: 26.326, lng: 43.975 },
+  { id: "abha", label: "أبها", country: "SA", timezone: "Asia/Riyadh", lat: 18.2164, lng: 42.5053 },
   { id: "cairo", label: "القاهرة", country: "EG", timezone: "Africa/Cairo", lat: 30.0444, lng: 31.2357 },
   { id: "alexandria", label: "الإسكندرية", country: "EG", timezone: "Africa/Cairo", lat: 31.2001, lng: 29.9187 },
   { id: "dakahlia", label: "الدقهلية", country: "EG", timezone: "Africa/Cairo", lat: 31.0409, lng: 31.3785 },
@@ -137,18 +142,18 @@ export async function scheduleDailyPrayerNotifications(): Promise<number> {
 
     try {
       await LocalNotifications.createChannel({
-        id: "adhan_adel_katib_v2",
+        id: "adhan_adel_katib_v3",
         name: "أذان الصلوات — الشيخ عادل كاتب",
-        description: "تنبيهات الصلوات بصوت الشيخ عادل كاتب (المسجد النبوي)",
+        description: "تنبيهات الصلوات بصوت الشيخ عادل كاتب (ساحات المسجد النبوي)",
         importance: 5,
         visibility: 1,
         sound: "adhan_adel_katib",
         vibration: true,
       });
       await LocalNotifications.createChannel({
-        id: "adhan_adel_katib_fajr_v2",
+        id: "adhan_adel_katib_fajr_v3",
         name: "أذان الفجر — الشيخ عادل كاتب",
-        description: "تنبيه صلاة الفجر بصوت الشيخ عادل كاتب",
+        description: "أذان الفجر (الصلاة خير من النوم) بصوت الشيخ عادل كاتب",
         importance: 5,
         visibility: 1,
         sound: "adhan_adel_katib_fajr",
@@ -205,8 +210,10 @@ export async function scheduleDailyPrayerNotifications(): Promise<number> {
         notifications.push({
           id: notifId,
           title: `${p.title} — ${ctx.cityLabel}`,
-          body: "حان الآن موعد الصلاة بصوت الشيخ عادل كاتب — حيّ على الصلاة",
-          channelId: isFajr ? "adhan_adel_katib_fajr_v2" : "adhan_adel_katib_v2",
+          body: isFajr
+            ? "الصلاة خير من النوم — حان الآن موعد صلاة الفجر"
+            : "حان الآن موعد الصلاة بصوت الشيخ عادل كاتب — حيّ على الصلاة",
+          channelId: isFajr ? "adhan_adel_katib_fajr_v3" : "adhan_adel_katib_v3",
           sound: isFajr ? "adhan_adel_katib_fajr" : "adhan_adel_katib",
           schedule: { at: prayerDate, allowWhileIdle: true },
         });

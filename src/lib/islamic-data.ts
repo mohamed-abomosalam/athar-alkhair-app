@@ -131,44 +131,50 @@ export interface MuezzinOption {
   name: string;
   location: string;
   audioUrl: string;
+  standardSound: string;
+  fajrSound: string;
 }
 
 export const MUEZZIN_OPTIONS: MuezzinOption[] = [
   {
     id: "adel_katib",
     name: "الشيخ عادل كاتب (المسجد النبوي)",
-    location: "المدينة المنورة — صدى الحرم المدمج",
+    location: "المدينة المنورة — صدى ساحات الحرم",
     audioUrl: "/audio/adhan-adel-katib.mp3",
-  },
-  {
-    id: "adel_katib_fajr",
-    name: "أذان الفجر — الشيخ عادل كاتب",
-    location: "المسجد النبوي الشريف",
-    audioUrl: "/audio/adhan-adel-katib-fajr.mp3",
+    standardSound: "/audio/adhan-adel-katib.mp3",
+    fajrSound: "/audio/adhan-adel-katib-fajr.mp3",
   },
   {
     id: "makkah",
     name: "أذان مكة المكرمة",
     location: "المسجد الحرام — مدمج أوفلاين",
     audioUrl: "/offline/audio/adhan-makkah.mp3",
+    standardSound: "/offline/audio/adhan-makkah.mp3",
+    fajrSound: "/audio/adhan-adel-katib-fajr.mp3",
   },
   {
     id: "madinah",
     name: "أذان المسجد النبوي",
     location: "المدينة المنورة — مدمج أوفلاين",
     audioUrl: "/offline/audio/adhan-madinah.mp3",
+    standardSound: "/offline/audio/adhan-madinah.mp3",
+    fajrSound: "/audio/adhan-adel-katib-fajr.mp3",
   },
   {
     id: "classic",
     name: "الأذان الكلاسيكي الخاشع",
     location: "أذان أصيل — مدمج أوفلاين",
     audioUrl: "/offline/audio/adhan-egypt.mp3",
+    standardSound: "/offline/audio/adhan-egypt.mp3",
+    fajrSound: "/offline/audio/adhan-fajr.mp3",
   },
   {
     id: "fajr",
-    name: "أذان الفجر",
-    location: "نداء الفجر الخاشع — مدمج أوفلاين",
-    audioUrl: "/offline/audio/adhan-fajr.mp3",
+    name: "أذان الفجر — الشيخ عادل كاتب",
+    location: "نداء الفجر (الصلاة خير من النوم)",
+    audioUrl: "/audio/adhan-adel-katib-fajr.mp3",
+    standardSound: "/audio/adhan-adel-katib-fajr.mp3",
+    fajrSound: "/audio/adhan-adel-katib-fajr.mp3",
   },
 ];
 

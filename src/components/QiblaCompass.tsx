@@ -15,25 +15,20 @@ function toDeg(rad: number): number {
   return (rad * 180) / Math.PI;
 }
 
-/**
- * Exact Spherical Trigonometry Great-Circle Bearing to Kaaba
- */
 function calculateQiblaBearing(lat: number, lng: number): number {
-  const phi1 = toRad(lat);
-  const phi2 = toRad(KAABA_LAT);
-  const deltaLambda = toRad(KAABA_LNG - lng);
-
-  const y = Math.sin(deltaLambda) * Math.cos(phi2);
-  const x =
-    Math.cos(phi1) * Math.sin(phi2) -
-    Math.sin(phi1) * Math.cos(phi2) * Math.cos(deltaLambda);
-
+  const lat1 = toRad(lat);
+  const lat2 = toRad(KAABA_LAT);
+  const dLon = toRad(KAABA_LNG - lng);
+  const y = Math.sin(dLon);
+  const x = Math.cos(lat1) * Math.tan(lat2) - Math.sin(lat1) * Math.cos(dLon);
   return Math.round((toDeg(Math.atan2(y, x)) + 360) % 360);
 }
 
-/**
- * Haversine Great-Circle Distance to Makkah in Kilometers
- */
+function getCardinalArabic(deg: number): string {
+  const dirs = ["شمالاً", "شمال شرق", "شرقاً", "جنوب شرق", "جنوباً", "جنوب غرب", "غرباً", "شمال غرب"];
+  return dirs[Math.round(deg / 45) % 8];
+}
+
 function calculateDistanceToMakkahKm(lat: number, lng: number): number {
   const R = 6371;
   const dLat = toRad(KAABA_LAT - lat);
@@ -46,6 +41,32 @@ function calculateDistanceToMakkahKm(lat: number, lng: number): number {
       Math.sin(dLng / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.round(R * c);
+}
+
+function getTiltCompensatedHeading(alphaDeg: number, betaDeg: number, gammaDeg: number): number {
+  const _x = toRad(betaDeg);
+  const _y = toRad(gammaDeg);
+  const _z = toRad(alphaDeg);
+
+  const cX = Math.cos(_x);
+  const cY = Math.cos(_y);
+  const cZ = Math.cos(_z);
+  const sX = Math.sin(_x);
+  const sY = Math.sin(_y);
+  const sZ = Math.sin(_z);
+
+  const Vx = -cZ * sY - sZ * sX * cY;
+  const Vy = -sZ * sY + cZ * sX * cY;
+
+  let compassHeading = Math.atan2(Vx, Vy);
+  if (compassHeading < 0) compassHeading += 2 * Math.PI;
+
+  const screenAngle =
+    typeof window !== "undefined" && window.screen?.orientation?.angle
+      ? window.screen.orientation.angle
+      : 0;
+
+  return (toDeg(compassHeading) + screenAngle + 360) % 360;
 }
 
 interface QiblaCompassProps {
@@ -62,7 +83,9 @@ export function QiblaCompass({ fallbackCoords, locationLabel }: QiblaCompassProp
   const [hasSensor, setHasSensor] = useState<boolean>(false);
   const [needsCalibration, setNeedsCalibration] = useState<boolean>(false);
 
-  const headingRef = useRef<number>(0);
+  const sinAvgRef = useRef<number>(0);
+  const cosAvgRef = useRef<number>(1);
+  const prevHeadingRef = useRef<number>(0);
   const wasAlignedRef = useRef<boolean>(false);
 
   const activeCoords = gpsCoords ?? fallbackCoords;
@@ -84,9 +107,9 @@ export function QiblaCompass({ fallbackCoords, locationLabel }: QiblaCompassProp
         const { Geolocation } = await import("@capacitor/geolocation");
         await Geolocation.requestPermissions();
         const pos = await Geolocation.getCurrentPosition({
-          enableHighAccuracy: true,
-          timeout: 15000,
-          maximumAge: 0,
+          enableHighAccuracy: false,
+          timeout: 10000,
+          maximumAge: 300000,
         });
         const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setGpsCoords(next);
@@ -103,7 +126,7 @@ export function QiblaCompass({ fallbackCoords, locationLabel }: QiblaCompassProp
               resolve();
             },
             (err) => reject(err),
-            { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
           );
         });
       }
@@ -114,7 +137,6 @@ export function QiblaCompass({ fallbackCoords, locationLabel }: QiblaCompassProp
     }
   }, []);
 
-  // Instant startup from cached GPS + attempt background satellite lock
   useEffect(() => {
     const cached = localStorage.getItem("athar_last_gps");
     if (cached) {
@@ -130,55 +152,65 @@ export function QiblaCompass({ fallbackCoords, locationLabel }: QiblaCompassProp
     lockSatellites();
   }, [lockSatellites]);
 
-  // Sensor-Fusion & Low-Pass Circular Interpolation
   useEffect(() => {
-    const handleOrientation = (e: DeviceOrientationEvent) => {
+    let usingAbsolute = false;
+
+    const processEvent = (e: DeviceOrientationEvent, isAbsolute: boolean) => {
+      if (isAbsolute) usingAbsolute = true;
+      if (!isAbsolute && usingAbsolute) return;
+
       const webkitHeading = (
         e as DeviceOrientationEvent & { webkitCompassHeading?: number }
       ).webkitCompassHeading;
 
       let rawHeading: number | null = null;
       if (typeof webkitHeading === "number" && !Number.isNaN(webkitHeading)) {
-        rawHeading = webkitHeading;
+        rawHeading = (webkitHeading + 360) % 360;
       } else if (typeof e.alpha === "number" && !Number.isNaN(e.alpha)) {
-        rawHeading = (360 - e.alpha) % 360;
+        const beta = typeof e.beta === "number" && !Number.isNaN(e.beta) ? e.beta : 0;
+        const gamma = typeof e.gamma === "number" && !Number.isNaN(e.gamma) ? e.gamma : 0;
+        rawHeading =
+          Math.abs(beta) > 8 || Math.abs(gamma) > 8
+            ? getTiltCompensatedHeading(e.alpha, beta, gamma)
+            : (360 - e.alpha + 360) % 360;
       }
 
       if (rawHeading === null) return;
       setHasSensor(true);
 
-      const current = headingRef.current;
-      // Shortest circular angle delta (-180 to +180)
-      const delta = ((rawHeading - current + 540) % 360) - 180;
-
+      const delta = ((rawHeading - prevHeadingRef.current + 540) % 360) - 180;
       if (Math.abs(delta) > 55) {
         setNeedsCalibration(true);
       } else if (Math.abs(delta) < 15) {
         setNeedsCalibration(false);
       }
+      prevHeadingRef.current = rawHeading;
 
-      const alpha = 0.2;
-      const smoothed = (current + alpha * delta + 360) % 360;
-      headingRef.current = smoothed;
+      // Circular vector smoothing (eliminates 0/360 jitter)
+      const weight = 0.18;
+      const rad = toRad(rawHeading);
+      sinAvgRef.current = (1 - weight) * sinAvgRef.current + weight * Math.sin(rad);
+      cosAvgRef.current = (1 - weight) * cosAvgRef.current + weight * Math.cos(rad);
+      const smoothed = (toDeg(Math.atan2(sinAvgRef.current, cosAvgRef.current)) + 360) % 360;
       setSmoothedHeading(smoothed);
     };
 
-    window.addEventListener("deviceorientationabsolute", handleOrientation as EventListener);
-    window.addEventListener("deviceorientation", handleOrientation);
+    const onAbs = (e: Event) => processEvent(e as DeviceOrientationEvent, true);
+    const onRel = (e: DeviceOrientationEvent) => processEvent(e, false);
 
+    window.addEventListener("deviceorientationabsolute", onAbs);
+    window.addEventListener("deviceorientation", onRel);
     return () => {
-      window.removeEventListener(
-        "deviceorientationabsolute",
-        handleOrientation as EventListener
-      );
-      window.removeEventListener("deviceorientation", handleOrientation);
+      window.removeEventListener("deviceorientationabsolute", onAbs);
+      window.removeEventListener("deviceorientation", onRel);
     };
   }, []);
 
-  // Relative needle rotation & alignment check (±3°)
-  const dialRotation = hasSensor ? (qiblaBearing - smoothedHeading + 360) % 360 : qiblaBearing;
-  const shortestDiffToKaaba = Math.abs(((dialRotation + 180) % 360) - 180);
-  const isAligned = hasSensor && shortestDiffToKaaba <= 3;
+  const relativeAngle = hasSensor
+    ? ((qiblaBearing - smoothedHeading + 540) % 360) - 180
+    : qiblaBearing;
+
+  const isAligned = hasSensor && Math.abs(relativeAngle) <= 3;
 
   useEffect(() => {
     if (isAligned && !wasAlignedRef.current) {
@@ -206,7 +238,7 @@ export function QiblaCompass({ fallbackCoords, locationLabel }: QiblaCompassProp
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
             {satelliteLocked
               ? "🛰️ متصل بالأقمار الصناعية (أوفلاين)"
-              : `الموقع الاحتياطي: ${locationLabel}`}
+              : `الموقع المحدد: ${locationLabel}`}
           </p>
         </div>
 
@@ -214,94 +246,90 @@ export function QiblaCompass({ fallbackCoords, locationLabel }: QiblaCompassProp
           type="button"
           onClick={lockSatellites}
           disabled={locking}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] text-xs font-bold px-3.5 min-h-[44px] cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] text-xs font-bold px-3.5 min-h-[40px] cursor-pointer disabled:opacity-60"
         >
           {locking ? (
-            <RefreshCw className="w-4 h-4 animate-spin text-[#0B3B2E] dark:text-[#10B981]" />
+            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
           ) : (
-            <LocateFixed className="w-4 h-4 text-[#0B3B2E] dark:text-[#10B981]" />
+            <LocateFixed className="w-3.5 h-3.5" />
           )}
-          <span>تحديث القمر الصناعي</span>
+          <span>{locking ? "جاري التحديد..." : "تحديث GPS"}</span>
         </button>
       </div>
 
       {/* Compass Dial */}
-      <div className="flex flex-col items-center justify-center py-4 gap-5">
+      <div className="flex flex-col items-center justify-center py-2">
         <div
           className={`relative w-64 h-64 rounded-full border-4 flex items-center justify-center transition-all duration-300 ${
             isAligned
-              ? "border-[#10B981] shadow-[0_0_32px_rgba(16,185,129,0.45)] bg-[#10B981]/10"
+              ? "border-[#10B981] shadow-[0_0_28px_rgba(16,185,129,0.45)] bg-[#10B981]/5"
               : "border-[#C5A059]/60 bg-[#FAF8F5] dark:bg-[#071310]"
           }`}
         >
-          {/* Inner Geometric Ring */}
-          <div className="absolute inset-4 rounded-full border border-dashed border-[#C5A059]/40" />
+          <span className="absolute top-2.5 text-[11px] font-extrabold text-[#B91C1C]">شمال N</span>
+          <span className="absolute bottom-2.5 text-[11px] font-bold text-stone-500">جنوب S</span>
+          <span className="absolute right-3 text-[11px] font-bold text-stone-500">شرق E</span>
+          <span className="absolute left-3 text-[11px] font-bold text-stone-500">غرب W</span>
 
-          {/* Cardinal Markers */}
-          <span className="absolute top-2 text-[11px] font-extrabold text-[#B91C1C]">
-            N
-          </span>
-          <span className="absolute bottom-2 text-[11px] font-bold opacity-50">S</span>
-          <span className="absolute right-3 text-[11px] font-bold opacity-50">E</span>
-          <span className="absolute left-3 text-[11px] font-bold opacity-50">W</span>
-
-          {/* Smooth 60fps GPU-accelerated Needle */}
           <div
-            className="w-full h-full flex items-center justify-center will-change-transform"
+            className="w-44 h-44 flex items-center justify-center transition-transform duration-75"
             style={{
-              transform: `rotate3d(0, 0, 1, ${dialRotation.toFixed(1)}deg)`,
+              transform: `rotate3d(0, 0, 1, ${relativeAngle}deg)`,
             }}
           >
             <div className="relative flex flex-col items-center">
-              <div className="text-2xl mb-1" title="الكعبة المشرفة">
+              <div className="w-0 h-0 border-l-[10px] border-l-transparent border-r-[10px] border-r-transparent border-b-[46px] border-b-[#0B3B2E] dark:border-b-[#10B981]" />
+              <div className="w-10 h-10 -mt-2 rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] border-2 border-[#C5A059] flex items-center justify-center text-white dark:text-[#071310] font-bold text-sm shadow">
                 🕋
               </div>
-              <div
-                className={`w-1.5 h-20 rounded-full ${
-                  isAligned ? "bg-[#10B981]" : "bg-[#0B3B2E] dark:bg-[#E2C275]"
-                }`}
-              />
-              <div className="w-4 h-4 rounded-full bg-[#C5A059] border-2 border-white -mt-2" />
-              <div className="w-1 h-14 rounded-full bg-stone-300 dark:bg-stone-600 -mt-1" />
+              <div className="w-1.5 h-12 bg-stone-300 dark:bg-stone-700 rounded-b-full" />
             </div>
           </div>
         </div>
 
-        {/* Alignment Lock Banner */}
-        {isAligned ? (
-          <div className="rounded-2xl bg-[#10B981] text-[#071310] font-extrabold text-sm px-5 py-2.5 shadow-md">
-            أنت الآن باتجاه القبلة تماماً 🕋
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-center gap-4 text-center">
-            <div className="rounded-xl bg-[#FAF8F5] dark:bg-[#071310] border border-stone-200 dark:border-[#1E3A32] px-4 py-2">
-              <span className="block text-[11px] text-stone-500 dark:text-stone-400">
-                زاوية القبلة
-              </span>
-              <span className="text-lg font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
-                {qiblaBearing}°
-              </span>
-            </div>
-            <div className="rounded-xl bg-[#FAF8F5] dark:bg-[#071310] border border-stone-200 dark:border-[#1E3A32] px-4 py-2">
-              <span className="block text-[11px] text-stone-500 dark:text-stone-400">
-                المسافة إلى مكة
-              </span>
-              <span className="text-lg font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
-                {distanceKm.toLocaleString("ar-EG")} كم
-              </span>
-            </div>
-          </div>
-        )}
+        <div className="mt-4 text-center space-y-1.5">
+          {isAligned ? (
+            <p className="inline-flex items-center gap-1.5 rounded-full bg-[#10B981]/15 text-[#0B3B2E] dark:text-[#10B981] px-4 py-1.5 text-sm font-extrabold">
+              أنت الآن باتجاه القبلة تماماً 🕋
+            </p>
+          ) : (
+            <p className="text-sm font-bold text-stone-700 dark:text-stone-200">
+              {hasSensor
+                ? "وجّه أعلى الهاتف نحو أيقونة الكعبة"
+                : "وضع الدرجات الثابت — وجّه هاتفك نحو زاوية القبلة"}
+            </p>
+          )}
 
-        {(needsCalibration || !hasSensor) && (
-          <div className="w-full rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700 p-3 flex items-center justify-center gap-2 text-xs text-amber-800 dark:text-amber-200">
-            <AlertTriangle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+          <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-stone-600 dark:text-stone-300 pt-1">
             <span>
-              لأعلى دقة، حرّك الهاتف على شكل رقم 8 بعيداً عن المعادن
+              زاوية القبلة:{" "}
+              <strong dir="ltr">
+                {qiblaBearing}°
+              </strong>{" "}
+              ({getCardinalArabic(qiblaBearing)})
+            </span>
+            {hasSensor && (
+              <>
+                <span>•</span>
+                <span>
+                  اتجاه هاتفك الحالي: <strong dir="ltr">{Math.round(smoothedHeading)}°</strong>
+                </span>
+              </>
+            )}
+            <span>•</span>
+            <span>
+              المسافة لمكة: <strong>{distanceKm.toLocaleString("ar-EG")} كم</strong>
             </span>
           </div>
-        )}
+        </div>
       </div>
+
+      {needsCalibration && (
+        <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300/60 p-3 flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>لأعلى دقة، حرّك الهاتف على شكل رقم 8 بعيداً عن المعادن.</span>
+        </div>
+      )}
     </div>
   );
 }

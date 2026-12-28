@@ -13,6 +13,7 @@ import { NativeDeepLinkListener } from "@/components/NativeDeepLinkListener";
 import { PermissionsModal } from "@/components/PermissionsModal";
 import { OwnerAdminModal } from "@/components/OwnerAdminModal";
 import { WebToAppAuthBridge } from "@/components/WebToAppAuthBridge";
+import { PostAdhanDuaModal } from "@/components/PostAdhanDuaModal";
 
 export const metadata: Metadata = {
   title: "أثر الخير",
@@ -49,6 +50,7 @@ export default function RootLayout({
           <GlobalAudioProvider>
             <NativeDeepLinkListener />
             <PermissionsModal />
+            <PostAdhanDuaModal />
             <OwnerAdminModal />
             <WelcomeOnboarding />
 

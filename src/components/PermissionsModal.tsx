@@ -30,12 +30,16 @@ export function PermissionsModal() {
       previewAudioRef.current.pause();
       previewAudioRef.current.currentTime = 0;
       setPreviewPlaying(false);
+      window.dispatchEvent(new CustomEvent("athar:adhan-stopped"));
       return;
     }
     try {
       const audio = new Audio("/audio/adhan-adel-katib.mp3");
       previewAudioRef.current = audio;
-      audio.onended = () => setPreviewPlaying(false);
+      audio.onended = () => {
+        setPreviewPlaying(false);
+        window.dispatchEvent(new CustomEvent("athar:adhan-stopped"));
+      };
       await audio.play();
       setPreviewPlaying(true);
     } catch {
@@ -134,8 +138,9 @@ export function PermissionsModal() {
         if (granted) {
           try {
             const pos = await Geolocation.getCurrentPosition({
-              enableHighAccuracy: true,
-              timeout: 12000,
+              enableHighAccuracy: false,
+              timeout: 10000,
+              maximumAge: 300000,
             });
             localStorage.setItem(
               "athar_last_gps",
@@ -143,6 +148,15 @@ export function PermissionsModal() {
             );
             await scheduleDailyPrayerNotifications();
             window.dispatchEvent(new CustomEvent("athar:location-updated"));
+            Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 15000 })
+              .then((refined) => {
+                localStorage.setItem(
+                  "athar_last_gps",
+                  JSON.stringify({ lat: refined.coords.latitude, lng: refined.coords.longitude })
+                );
+                window.dispatchEvent(new CustomEvent("athar:location-updated"));
+              })
+              .catch(() => undefined);
           } catch {
             // permission granted even if GPS lock takes longer indoors
           }

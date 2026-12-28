@@ -26,9 +26,9 @@ const config: CapacitorConfig = {
       showSpinner: false,
     },
     LocalNotifications: {
-      smallIcon: "ic_stat_icon_config_sample",
-      iconColor: "#0B3B2E",
-      sound: "adhan.mp3",
+      smallIcon: "ic_stat_athar",
+      iconColor: "#0F5132",
+      sound: "adhan_adel_katib.mp3",
     },
   },
 };
