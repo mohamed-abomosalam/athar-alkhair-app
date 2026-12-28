@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import {
   Clock,
@@ -33,7 +33,9 @@ import {
   getActiveLocationContext,
   isSaudiCoordinates,
   scheduleDailyPrayerNotifications,
+  scheduleTestAdhanNotification,
 } from "@/lib/prayer-notifications";
+import { useAdhanPreview } from "@/lib/adhan-audio-player";
 import { QiblaCompass } from "@/components/QiblaCompass";
 
 interface PrayerTimings {
@@ -189,8 +191,14 @@ export default function PrayerPage() {
     Maghrib: true,
     Isha: true,
   });
-  const [previewPlaying, setPreviewPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const { playingTrackId, playAdhanPreview, stopAdhanPreview } = useAdhanPreview();
+  const previewPlaying = playingTrackId === "prayer_page_preview";
+
+  useEffect(() => {
+    return () => {
+      stopAdhanPreview(false);
+    };
+  }, [stopAdhanPreview]);
 
   const selectedGov = useMemo(
     () => MANUAL_CITY_PRESETS.find((g) => g.id === selectedGovId) ?? MANUAL_CITY_PRESETS[0],
@@ -343,11 +351,8 @@ export default function PrayerPage() {
   };
 
   const togglePreviewAdhan = async () => {
-    if (previewPlaying && audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      setPreviewPlaying(false);
-      window.dispatchEvent(new CustomEvent("athar:adhan-stopped"));
+    if (previewPlaying) {
+      stopAdhanPreview(true);
       return;
     }
 
@@ -358,18 +363,10 @@ export default function PrayerPage() {
         ? selectedMuezzin.fajrSound
         : selectedMuezzin.standardSound;
 
-    try {
-      const audio = new Audio(audioUrl);
-      audioRef.current = audio;
-      audio.onended = () => {
-        setPreviewPlaying(false);
-        window.dispatchEvent(new CustomEvent("athar:adhan-stopped"));
-      };
-      await audio.play();
-      setPreviewPlaying(true);
+    const ok = await playAdhanPreview(audioUrl, "prayer_page_preview");
+    if (ok) {
       toast.success(`تشغيل: ${selectedMuezzin.name}`);
-    } catch {
-      setPreviewPlaying(false);
+    } else {
       toast.info("تعذر تشغيل الصوت تلقائياً.");
     }
   };
@@ -418,26 +415,17 @@ export default function PrayerPage() {
   const handleTestAdhanIn5Seconds = async () => {
     if (Capacitor.isNativePlatform()) {
       try {
-        const { LocalNotifications } = await import("@capacitor/local-notifications");
-        await LocalNotifications.requestPermissions();
-        await scheduleDailyPrayerNotifications();
-        const at = new Date(Date.now() + 5000);
-        await LocalNotifications.schedule({
-          notifications: [
-            {
-              id: 999,
-              title: "تجربة صوت الأذان — الشيخ عادل كاتب",
-              body: "الله أكبر الله أكبر — إشعار تجريبي لصوت الأذان",
-              channelId: "adhan_adel_katib_v2",
-              sound: "adhan_adel_katib",
-              schedule: { at, allowWhileIdle: true },
-            },
-          ],
-        });
-        toast.success("سيصلك إشعار الأذان التجريبي خلال 5 ثوانٍ!");
+        const isFajr = nextPrayerLabel === "الفجر" || muezzinId === "fajr";
+        await scheduleTestAdhanNotification(isFajr);
+        toast.success("سيصلك إشعار الأذان التجريبي خلال 5 ثوانٍ بصوت الشيخ عادل كاتب!");
         return;
-      } catch {
-        toast.error("يرجى منح إذن الإشعارات أولاً.");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        if (msg === "NOTIFICATION_PERMISSION_DENIED") {
+          toast.error("يرجى السماح بإذن الإشعارات أولاً من إعدادات التطبيق.");
+        } else {
+          toast.error("تعذر جدولة الإشعار التجريبي على هذا الجهاز.");
+        }
         return;
       }
     }

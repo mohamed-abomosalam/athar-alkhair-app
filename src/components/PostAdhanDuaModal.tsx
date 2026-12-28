@@ -1,11 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { VolumeX, Sparkles, X } from "lucide-react";
+import { stopAdhanPreview } from "@/lib/adhan-audio-player";
 
 export function PostAdhanDuaModal() {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    stopAdhanPreview(false);
+  }, [pathname]);
 
   useEffect(() => {
     const handleStopped = () => setOpen(true);

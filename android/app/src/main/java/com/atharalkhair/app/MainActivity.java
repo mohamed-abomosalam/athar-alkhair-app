@@ -1,10 +1,6 @@
 package com.atharalkhair.app;
 
-import android.app.NotificationManager;
-import android.content.BroadcastReceiver;
-import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.KeyEvent;
@@ -20,6 +16,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 import com.getcapacitor.BridgeWebViewClient;
+import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.List;
 
@@ -31,12 +28,21 @@ public class MainActivity extends BridgeActivity {
         "brckslrszgnllvibkmqh.supabase.co"
     );
 
-    private BroadcastReceiver hardwareAdhanStopReceiver;
+    private static WeakReference<MainActivity> activeInstance = new WeakReference<>(null);
+
+    public static void dispatchAdhanStoppedToWebView() {
+        MainActivity act = activeInstance.get();
+        if (act == null || act.bridge == null || act.bridge.getWebView() == null) return;
+        WebView wv = act.bridge.getWebView();
+        wv.post(() -> wv.evaluateJavascript("window.dispatchEvent(new Event('athar:adhan-stopped'));", null));
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(KhushuShieldPlugin.class);
+        registerPlugin(NativeAdhanPlugin.class);
         super.onCreate(savedInstanceState);
+        activeInstance = new WeakReference<>(this);
 
         WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         View rootView = findViewById(android.R.id.content);
@@ -49,37 +55,18 @@ public class MainActivity extends BridgeActivity {
         }
 
         hardenWebView();
-        registerHardwareAdhanStop();
+        handleStopIntent(getIntent());
     }
 
-    private void registerHardwareAdhanStop() {
-        hardwareAdhanStopReceiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                stopActiveAdhanAndShowDua();
-            }
-        };
-        IntentFilter filter = new IntentFilter();
-        filter.addAction(Intent.ACTION_SCREEN_OFF);
-        filter.addAction("android.media.VOLUME_CHANGED_ACTION");
-        registerReceiver(hardwareAdhanStopReceiver, filter);
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleStopIntent(intent);
     }
 
-    private void stopActiveAdhanAndShowDua() {
-        try {
-            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null && nm.getActiveNotifications().length > 0) {
-                nm.cancelAll();
-                if (this.bridge != null && this.bridge.getWebView() != null) {
-                    this.bridge.getWebView().post(() ->
-                        this.bridge.getWebView().evaluateJavascript(
-                            "window.dispatchEvent(new CustomEvent('athar:adhan-stopped'));",
-                            null
-                        )
-                    );
-                }
-            }
-        } catch (Exception ignored) {
+    private void handleStopIntent(Intent intent) {
+        if (intent != null && intent.getBooleanExtra("stop_adhan", false)) {
+            AdhanPlayerHolder.stopAdhan(this, true);
         }
     }
 
@@ -90,19 +77,14 @@ public class MainActivity extends BridgeActivity {
             (keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
              keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
              keyCode == KeyEvent.KEYCODE_POWER)) {
-            stopActiveAdhanAndShowDua();
+            AdhanPlayerHolder.stopAdhan(this, true);
         }
         return super.dispatchKeyEvent(event);
     }
 
     @Override
     public void onDestroy() {
-        if (hardwareAdhanStopReceiver != null) {
-            try {
-                unregisterReceiver(hardwareAdhanStopReceiver);
-            } catch (Exception ignored) {
-            }
-        }
+        activeInstance.clear();
         super.onDestroy();
     }
 

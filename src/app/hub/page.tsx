@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   GitFork,
@@ -19,6 +19,7 @@ import {
   Square,
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
+import { useAdhanPreview } from "@/lib/adhan-audio-player";
 
 const HUB_FEATURES = [
   {
@@ -82,31 +83,21 @@ const HUB_FEATURES = [
 export default function HubPage() {
   const { theme, toggleTheme } = useTheme();
   const [vTaps, setVTaps] = useState(0);
-  const [previewPlaying, setPreviewPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const { playingTrackId, playAdhanPreview, stopAdhanPreview } = useAdhanPreview();
+  const previewPlaying = playingTrackId === "hub_adel_katib";
 
   useEffect(() => {
     return () => {
-      if (audioRef.current) audioRef.current.pause();
+      stopAdhanPreview(false);
     };
-  }, []);
+  }, [stopAdhanPreview]);
 
   const toggleAdhanPreview = async () => {
-    if (previewPlaying && audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      setPreviewPlaying(false);
+    if (previewPlaying) {
+      stopAdhanPreview(true);
       return;
     }
-    try {
-      const audio = new Audio("/audio/adhan-adel-katib.mp3");
-      audioRef.current = audio;
-      audio.onended = () => setPreviewPlaying(false);
-      await audio.play();
-      setPreviewPlaying(true);
-    } catch {
-      setPreviewPlaying(false);
-    }
+    await playAdhanPreview("/audio/adhan-adel-katib.mp3", "hub_adel_katib");
   };
 
   const handleVersionTap = () => {

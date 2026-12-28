@@ -1,5 +1,17 @@
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Coordinates, CalculationMethod, PrayerTimes, Madhab } from "adhan";
+
+interface NativeAdhanPluginInterface {
+  scheduleTestAdhan: (opts: {
+    isFajr: boolean;
+    title: string;
+    body: string;
+  }) => Promise<{ scheduled: boolean }>;
+  scheduleWeeklyPrayers: (opts: { prayersJson: string }) => Promise<{ scheduled: number }>;
+  stopAdhan: () => Promise<void>;
+}
+
+export const NativeAdhan = registerPlugin<NativeAdhanPluginInterface>("NativeAdhan");
 
 export interface CityPreset {
   id: string;
@@ -137,48 +149,20 @@ export async function scheduleDailyPrayerNotifications(): Promise<number> {
 
   try {
     const { LocalNotifications } = await import("@capacitor/local-notifications");
-    const perm = await LocalNotifications.checkPermissions();
+    let perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== "granted") {
+      perm = await LocalNotifications.requestPermissions();
+    }
     if (perm.display !== "granted") return 0;
-
-    try {
-      await LocalNotifications.createChannel({
-        id: "adhan_adel_katib_v3",
-        name: "أذان الصلوات — الشيخ عادل كاتب",
-        description: "تنبيهات الصلوات بصوت الشيخ عادل كاتب (ساحات المسجد النبوي)",
-        importance: 5,
-        visibility: 1,
-        sound: "adhan_adel_katib",
-        vibration: true,
-      });
-      await LocalNotifications.createChannel({
-        id: "adhan_adel_katib_fajr_v3",
-        name: "أذان الفجر — الشيخ عادل كاتب",
-        description: "أذان الفجر (الصلاة خير من النوم) بصوت الشيخ عادل كاتب",
-        importance: 5,
-        visibility: 1,
-        sound: "adhan_adel_katib_fajr",
-        vibration: true,
-      });
-    } catch {
-      // ignore if channels already exist
-    }
-
-    const pending = await LocalNotifications.getPending();
-    if (pending.notifications.length > 0) {
-      await LocalNotifications.cancel({
-        notifications: pending.notifications.map((n) => ({ id: n.id })),
-      });
-    }
 
     const ctx = getActiveLocationContext();
     const now = new Date();
-    const notifications: Array<{
+    const payload: Array<{
       id: number;
+      triggerAt: number;
+      isFajr: boolean;
       title: string;
       body: string;
-      channelId: string;
-      sound: string;
-      schedule: { at: Date; allowWhileIdle: boolean };
     }> = [];
 
     const PRAYER_LABELS: Array<{ key: "Fajr" | "Dhuhr" | "Asr" | "Maghrib" | "Isha"; title: string }> = [
@@ -189,7 +173,7 @@ export async function scheduleDailyPrayerNotifications(): Promise<number> {
       { key: "Isha", title: "أذان العشاء" },
     ];
 
-    let notifId = 2000;
+    let notifId = 3000;
     for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
       const targetDate = new Date(now);
       targetDate.setDate(now.getDate() + dayOffset);
@@ -207,25 +191,47 @@ export async function scheduleDailyPrayerNotifications(): Promise<number> {
         if (prayerDate.getTime() <= now.getTime()) continue;
 
         const isFajr = p.key === "Fajr";
-        notifications.push({
+        payload.push({
           id: notifId,
+          triggerAt: prayerDate.getTime(),
+          isFajr,
           title: `${p.title} — ${ctx.cityLabel}`,
           body: isFajr
             ? "الصلاة خير من النوم — حان الآن موعد صلاة الفجر"
             : "حان الآن موعد الصلاة بصوت الشيخ عادل كاتب — حيّ على الصلاة",
-          channelId: isFajr ? "adhan_adel_katib_fajr_v3" : "adhan_adel_katib_v3",
-          sound: isFajr ? "adhan_adel_katib_fajr" : "adhan_adel_katib",
-          schedule: { at: prayerDate, allowWhileIdle: true },
         });
       }
     }
 
-    if (notifications.length > 0) {
-      await LocalNotifications.schedule({ notifications });
-    }
+    const res = await NativeAdhan.scheduleWeeklyPrayers({
+      prayersJson: JSON.stringify(payload),
+    });
     localStorage.setItem("athar_prayer_notifications_enabled", "1");
-    return notifications.length;
+    return res.scheduled ?? payload.length;
   } catch {
     return 0;
   }
+}
+
+export async function scheduleTestAdhanNotification(isFajr = false): Promise<boolean> {
+  if (typeof window === "undefined" || !Capacitor.isNativePlatform()) return false;
+  const { LocalNotifications } = await import("@capacitor/local-notifications");
+  let perm = await LocalNotifications.checkPermissions();
+  if (perm.display !== "granted") {
+    perm = await LocalNotifications.requestPermissions();
+  }
+  if (perm.display !== "granted") {
+    throw new Error("NOTIFICATION_PERMISSION_DENIED");
+  }
+
+  const res = await NativeAdhan.scheduleTestAdhan({
+    isFajr,
+    title: isFajr
+      ? "تجربة أذان الفجر — الشيخ عادل كاتب"
+      : "تجربة صوت الأذان — الشيخ عادل كاتب",
+    body: isFajr
+      ? "الصلاة خير من النوم — إشعار تجريبي"
+      : "الله أكبر الله أكبر — إشعار تجريبي لصوت الأذان",
+  });
+  return Boolean(res.scheduled);
 }

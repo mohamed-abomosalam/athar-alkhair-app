@@ -1,51 +1,36 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, MapPin, ShieldCheck, X, CheckCircle2, Volume2, Square } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { toast } from "sonner";
 import { MANUAL_CITY_PRESETS, scheduleDailyPrayerNotifications } from "@/lib/prayer-notifications";
+import { useAdhanPreview } from "@/lib/adhan-audio-player";
 
 export function PermissionsModal() {
   const [open, setOpen] = useState(false);
   const [notifGranted, setNotifGranted] = useState(false);
   const [locGranted, setLocGranted] = useState(false);
   const [selectedCityId, setSelectedCityId] = useState("madinah");
-  const [previewPlaying, setPreviewPlaying] = useState(false);
-  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const { playingTrackId, playAdhanPreview, stopAdhanPreview } = useAdhanPreview();
+  const previewPlaying = playingTrackId === "modal_adel_katib";
 
   useEffect(() => {
     const savedCity = localStorage.getItem("athar_selected_city");
     if (savedCity) setSelectedCityId(savedCity);
     return () => {
-      if (previewAudioRef.current) {
-        previewAudioRef.current.pause();
-      }
+      stopAdhanPreview(false);
     };
-  }, []);
+  }, [stopAdhanPreview]);
 
   const toggleAdhanPreview = async () => {
-    if (previewPlaying && previewAudioRef.current) {
-      previewAudioRef.current.pause();
-      previewAudioRef.current.currentTime = 0;
-      setPreviewPlaying(false);
-      window.dispatchEvent(new CustomEvent("athar:adhan-stopped"));
+    if (previewPlaying) {
+      stopAdhanPreview(true);
       return;
     }
-    try {
-      const audio = new Audio("/audio/adhan-adel-katib.mp3");
-      previewAudioRef.current = audio;
-      audio.onended = () => {
-        setPreviewPlaying(false);
-        window.dispatchEvent(new CustomEvent("athar:adhan-stopped"));
-      };
-      await audio.play();
-      setPreviewPlaying(true);
-    } catch {
-      setPreviewPlaying(false);
-      toast.error("تعذر تشغيل معاينة الأذان.");
-    }
+    const ok = await playAdhanPreview("/audio/adhan-adel-katib.mp3", "modal_adel_katib");
+    if (!ok) toast.error("تعذر تشغيل معاينة الأذان.");
   };
 
   const checkStatuses = async () => {
@@ -100,6 +85,7 @@ export function PermissionsModal() {
   }, []);
 
   const closeModal = () => {
+    stopAdhanPreview(false);
     localStorage.setItem("athar_permissions_prompted", "1");
     setOpen(false);
   };
