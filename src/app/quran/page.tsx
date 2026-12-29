@@ -38,6 +38,10 @@ import { getSupabaseClient } from "@/lib/supabase";
 import { offlineDb, type OfflineAudioRecord } from "@/lib/offline-db";
 import { useAtharStore } from "@/store/useAtharStore";
 import { getApiUrl } from "@/lib/api-url";
+import {
+  downloadFullYasserMushaf,
+  resolveYasserSurahAudioUrl,
+} from "@/lib/offline-mushaf-audio";
 import { useGlobalAudio } from "@/components/GlobalAudioProvider";
 import { CertificateGenerator } from "@/components/CertificateGenerator";
 
@@ -117,6 +121,11 @@ function QuranContent() {
   const [readerTheme, setReaderTheme] = useState<ReaderTheme>("paper");
   const [fontSize, setFontSize] = useState<number>(26);
   const [largePrintMode, setLargePrintMode] = useState<boolean>(false);
+  const [mosqueSilentMode, setMosqueSilentMode] = useState<boolean>(false);
+  const [yasserDownloading, setYasserDownloading] = useState<boolean>(false);
+  const [yasserProgress, setYasserProgress] = useState<{ pct: number; label: string } | null>(null);
+  const [yasserFullDone, setYasserFullDone] = useState<boolean>(false);
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const [immersiveMode, setImmersiveMode] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [showControls, setShowControls] = useState<boolean>(false);
@@ -211,6 +220,10 @@ function QuranContent() {
           setCurrentPage(p);
         }
       }
+    }
+
+    if (localStorage.getItem("athar_yasser_full_offline") === "1") {
+      setYasserFullDone(true);
     }
 
     const savedFontSize = localStorage.getItem("athar_quran_font_size");
@@ -547,6 +560,47 @@ function QuranContent() {
     }
   };
 
+  const toggleMosqueSilentMode = async () => {
+    const next = !mosqueSilentMode;
+    setMosqueSilentMode(next);
+    if (next) {
+      setReaderTheme("sepia");
+      try {
+        const nav = navigator as Navigator & {
+          wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+        };
+        if (nav.wakeLock) {
+          wakeLockRef.current = await nav.wakeLock.request("screen");
+        }
+      } catch {
+        // ignore if unsupported
+      }
+      toast.success("تم تفعيل وضع التلاوة الصامتة في المسجد (الشاشة مضاءة وإضاءة مريحة للعين).");
+    } else {
+      if (wakeLockRef.current) {
+        wakeLockRef.current.release().catch(() => undefined);
+        wakeLockRef.current = null;
+      }
+      toast.info("تم إيقاف وضع التلاوة الصامتة.");
+    }
+  };
+
+  const handleDownloadFullYasser = async () => {
+    if (yasserDownloading) return;
+    setYasserDownloading(true);
+    try {
+      const res = await downloadFullYasserMushaf((pct, label) => {
+        setYasserProgress({ pct, label });
+      });
+      setYasserFullDone(true);
+      toast.success(`تم تجهيز ${res.totalSaved} سورة بصوت الشيخ ياسر الدوسري أوفلاين!`);
+    } catch {
+      toast.error("تعذر إكمال التحميل حالياً، يرجى المحاولة عند توفر الإنترنت.");
+    } finally {
+      setYasserDownloading(false);
+    }
+  };
+
   const handlePlaySurahAudio = async () => {
     const targetSurah =
       readingMode === "page"
@@ -558,6 +612,19 @@ function QuranContent() {
 
     if (track?.id === audioId) {
       togglePlay();
+      return;
+    }
+
+    if (activeReciter.id === "yasser") {
+      const resolvedSrc = await resolveYasserSurahAudioUrl(targetSurah);
+      await playTrack({
+        id: audioId,
+        title: `${targetName} — ${activeReciter.name}`,
+        subtitle: "الشيخ ياسر الدوسري (أوفلاين)",
+        src: resolvedSrc,
+        kind: "quran",
+        isObjectUrl: resolvedSrc.startsWith("blob:"),
+      });
       return;
     }
 
@@ -1104,6 +1171,19 @@ function QuranContent() {
 
               <button
                 type="button"
+                onClick={toggleMosqueSilentMode}
+                className={`inline-flex items-center gap-1.5 rounded-xl border text-xs font-bold px-3 min-h-[40px] cursor-pointer ${
+                  mosqueSilentMode
+                    ? "bg-[#C5A059] text-[#1A1F1C] border-[#C5A059]"
+                    : "border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310]"
+                }`}
+              >
+                <Eye className="w-4 h-4" strokeWidth={1.5} />
+                <span>وضع المسجد الصامت</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowControls((v) => !v)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 dark:border-[#1E3A32] bg-[#FAF8F5] dark:bg-[#071310] text-xs font-bold px-3 min-h-[40px] mr-auto cursor-pointer"
               >
@@ -1252,6 +1332,39 @@ function QuranContent() {
 
               <button
                 type="button"
+                onClick={handleDownloadFullYasser}
+                disabled={yasserDownloading}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B4F3B] dark:bg-[#10B981] text-white dark:text-[#090F0D] text-xs font-bold px-3.5 py-2 cursor-pointer disabled:opacity-60"
+              >
+                {yasserDownloading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {yasserFullDone
+                    ? "مصحف ياسر الدوسري (114 سورة) جاهز أوفلاين ✓"
+                    : "تحميل مصحف الشيخ ياسر الدوسري كاملاً (114 سورة) أوفلاين"}
+                </span>
+              </button>
+
+              {yasserProgress && yasserDownloading && (
+                <div className="w-full space-y-1 pt-1">
+                  <div className="flex justify-between text-[11px] font-bold">
+                    <span>{yasserProgress.label}</span>
+                    <span>{yasserProgress.pct}%</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-stone-200 dark:bg-[#1E3A32] overflow-hidden">
+                    <div
+                      className="h-full bg-[#C5A059] transition-all"
+                      style={{ width: `${yasserProgress.pct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
                 onClick={handleDownloadOffline}
                 disabled={downloadingOffline}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#C5A059] text-xs font-bold px-3.5 py-2 cursor-pointer disabled:opacity-60"
@@ -1273,7 +1386,7 @@ function QuranContent() {
               جاري فتح المصحف الشريف...
             </div>
           ) : readingMode === "page" ? (
-            <div className="space-y-3">
+            <div className="w-full max-w-3xl mx-auto px-1.5 sm:px-4 space-y-2">
               <div ref={emblaRef} className="overflow-hidden rounded-3xl">
                 <div className="flex">
                   {windowPages.map((pNum) => {
@@ -1286,14 +1399,14 @@ function QuranContent() {
                       <div key={pNum} className="flex-[0_0_100%] min-w-0">
                         <div
                           onDoubleClick={() => setImmersiveMode((v) => !v)}
-                          className={`rounded-3xl border-2 p-5 sm:p-8 shadow-sm transition-colors ${READER_THEME_STYLES[readerTheme]}`}
+                          className={`rounded-3xl border-2 p-3.5 sm:p-6 shadow-sm transition-colors ${READER_THEME_STYLES[readerTheme]}`}
                         >
-                          <div className="flex items-center justify-between text-xs sm:text-sm font-bold pb-4 mb-5 border-b border-current/15">
+                          <div className="flex items-center justify-between text-xs font-bold pb-2.5 mb-3 border-b border-current/15">
                             <span>{slideSurah}</span>
                             <button
                               type="button"
                               onClick={() => setImmersiveMode((v) => !v)}
-                              className="px-3 py-1 rounded-full bg-[#C5A059]/20 cursor-pointer"
+                              className="px-3 py-0.5 rounded-full bg-[#C5A059]/20 cursor-pointer"
                               title="اضغط لإخفاء/إظهار شريط الأدوات"
                             >
                               صفحة {pNum} من 604 {immersiveMode ? "• إظهار الأدوات" : ""}
@@ -1302,8 +1415,14 @@ function QuranContent() {
                           </div>
 
                           <div
-                            className="font-amiri text-justify leading-[2.3]"
-                            style={{ fontSize: `${fontSize}px` }}
+                            className="font-amiri text-justify"
+                            style={{
+                              fontSize:
+                                fontSize === 26 && !largePrintMode
+                                  ? "clamp(0.86rem, 2.02vh, 1.16rem)"
+                                  : `${fontSize}px`,
+                              lineHeight: fontSize === 26 && !largePrintMode ? 1.58 : 2.15,
+                            }}
                           >
                             {isCurrentSlide && hifzMode ? (
                               hifzWordsResult.length > 0 ? (
@@ -1876,6 +1995,17 @@ function QuranContent() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedSurahNum(activeAyah.surahNumber);
+                    handlePlaySurahAudio();
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] text-xs font-bold min-h-[44px] cursor-pointer"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  <span>استماع للسورة ({activeAyah.surahName})</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => handleShareAyahAsCard(activeAyah)}

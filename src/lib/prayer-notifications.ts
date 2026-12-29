@@ -112,6 +112,12 @@ function formatTimeInZone(date: Date, timeZone: string): string {
   }
 }
 
+export function getPrayerOffsetMinutes(): number {
+  if (typeof window === "undefined") return 0;
+  const raw = Number(localStorage.getItem("athar_prayer_offset_minutes") ?? "0");
+  return Number.isFinite(raw) ? Math.max(-5, Math.min(5, raw)) : 0;
+}
+
 export function calculateAstronomicalPrayerTimes(
   date: Date,
   lat: number,
@@ -124,22 +130,30 @@ export function calculateAstronomicalPrayerTimes(
   params.madhab = Madhab.Shafi;
 
   const pt = new PrayerTimes(new Coordinates(lat, lng), date, params);
+  const offsetMs = getPrayerOffsetMinutes() * 60 * 1000;
+
+  const fajr = new Date(pt.fajr.getTime() + offsetMs);
+  const sunrise = new Date(pt.sunrise.getTime() + offsetMs);
+  const dhuhr = new Date(pt.dhuhr.getTime() + offsetMs);
+  const asr = new Date(pt.asr.getTime() + offsetMs);
+  const maghrib = new Date(pt.maghrib.getTime() + offsetMs);
+  const isha = new Date(pt.isha.getTime() + offsetMs);
 
   return {
     timings: {
-      Fajr: formatTimeInZone(pt.fajr, timezone),
-      Sunrise: formatTimeInZone(pt.sunrise, timezone),
-      Dhuhr: formatTimeInZone(pt.dhuhr, timezone),
-      Asr: formatTimeInZone(pt.asr, timezone),
-      Maghrib: formatTimeInZone(pt.maghrib, timezone),
-      Isha: formatTimeInZone(pt.isha, timezone),
+      Fajr: formatTimeInZone(fajr, timezone),
+      Sunrise: formatTimeInZone(sunrise, timezone),
+      Dhuhr: formatTimeInZone(dhuhr, timezone),
+      Asr: formatTimeInZone(asr, timezone),
+      Maghrib: formatTimeInZone(maghrib, timezone),
+      Isha: formatTimeInZone(isha, timezone),
     },
     dates: {
-      Fajr: pt.fajr,
-      Dhuhr: pt.dhuhr,
-      Asr: pt.asr,
-      Maghrib: pt.maghrib,
-      Isha: pt.isha,
+      Fajr: fajr,
+      Dhuhr: dhuhr,
+      Asr: asr,
+      Maghrib: maghrib,
+      Isha: isha,
     },
   };
 }
@@ -206,6 +220,66 @@ export async function scheduleDailyPrayerNotifications(): Promise<number> {
     const res = await NativeAdhan.scheduleWeeklyPrayers({
       prayersJson: JSON.stringify(payload),
     });
+
+    // Optional Sunnah Fasting pre-Maghrib reminders (Monday, Thursday, & Ayyam Al-Beed 13/14/15 Hijri)
+    if (localStorage.getItem("athar_sunnah_fasting_enabled") === "1") {
+      const fastingNotifs: Array<{
+        id: number;
+        title: string;
+        body: string;
+        schedule: { at: Date; allowWhileIdle: boolean };
+      }> = [];
+
+      for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+        const evening = new Date(now);
+        evening.setDate(now.getDate() + dayOffset);
+        const tomorrow = new Date(evening);
+        tomorrow.setDate(evening.getDate() + 1);
+
+        const dayOfWeek = tomorrow.getDay(); // 1 = Monday, 4 = Thursday
+        let hijriDay = 0;
+        try {
+          const hd = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
+            day: "numeric",
+            timeZone: ctx.timezone,
+          }).format(tomorrow);
+          hijriDay = Number(hd) || 0;
+        } catch {
+          hijriDay = 0;
+        }
+
+        const reasons: string[] = [];
+        if (dayOfWeek === 1) reasons.push("صيام الإثنين");
+        if (dayOfWeek === 4) reasons.push("صيام الخميس");
+        if (hijriDay === 13 || hijriDay === 14 || hijriDay === 15) {
+          reasons.push(`الأيام البيض (${hijriDay} هـ)`);
+        }
+
+        if (reasons.length > 0) {
+          const calc = calculateAstronomicalPrayerTimes(
+            evening,
+            ctx.lat,
+            ctx.lng,
+            ctx.country,
+            ctx.timezone
+          );
+          const preMaghrib = new Date(calc.dates.Maghrib.getTime() - 20 * 60 * 1000);
+          if (preMaghrib.getTime() > now.getTime()) {
+            fastingNotifs.push({
+              id: 4100 + dayOffset,
+              title: `تذكير صيام السنة غداً: ${reasons.join(" • ")}`,
+              body: "جدّد نية الصيام الليلة تقرّباً إلى الله تعالى.",
+              schedule: { at: preMaghrib, allowWhileIdle: true },
+            });
+          }
+        }
+      }
+
+      if (fastingNotifs.length > 0) {
+        await LocalNotifications.schedule({ notifications: fastingNotifs });
+      }
+    }
+
     localStorage.setItem("athar_prayer_notifications_enabled", "1");
     return res.scheduled ?? payload.length;
   } catch {

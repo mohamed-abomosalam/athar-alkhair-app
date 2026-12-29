@@ -120,12 +120,16 @@ export default function PrayerPage() {
   // Adhan Engine (persisted offline)
   const [muezzinId, setMuezzinId] = useState(MUEZZIN_OPTIONS[0].id);
 
-  // Auto-Khushu Prayer Shield state
+  // Auto-Khushu Prayer Shield & Fine-Tuning & Sunnah Fasting state
   const [khushuEnabled, setKhushuEnabled] = useState(false);
   const [khushuDuration, setKhushuDuration] = useState<15 | 20 | 30>(20);
   const [dndGranted, setDndGranted] = useState(false);
+  const [prayerOffsetMin, setPrayerOffsetMin] = useState<number>(0);
+  const [sunnahFastingEnabled, setSunnahFastingEnabled] = useState<boolean>(false);
 
   useEffect(() => {
+    setPrayerOffsetMin(Number(localStorage.getItem("athar_prayer_offset_minutes") || "0") || 0);
+    setSunnahFastingEnabled(localStorage.getItem("athar_sunnah_fasting_enabled") === "1");
     const savedCity = localStorage.getItem("athar_selected_city");
     if (savedCity && MANUAL_CITY_PRESETS.some((c) => c.id === savedCity)) {
       setSelectedGovId(savedCity);
@@ -650,6 +654,70 @@ export default function PrayerPage() {
 
         <div className="rounded-xl bg-[#F8F7F4] dark:bg-[#090F0D] border border-stone-200 dark:border-[#233830] p-3.5 text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
           <strong>تنبيه تحسين البطارية (Battery Optimization):</strong> لضمان عمل صوت الأذان في موعده بدقة حتى عند إغلاق الشاشة، يُنصح باستثناء تطبيق «أثر الخير» من قيود توفير الطاقة في إعدادات البطارية بهاتفك.
+        </div>
+
+        {/* Fine-Tuning (±5 min) & Sunnah Fasting Reminders */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-stone-200 dark:border-[#233830]">
+          <div className="rounded-xl bg-[#FAF8F5] dark:bg-[#071310] border border-stone-200 dark:border-[#1E3A32] p-3.5 space-y-2">
+            <p className="text-xs font-extrabold">ضبط الدقائق الدقيق (±5 دقائق):</p>
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = Math.max(-5, prayerOffsetMin - 1);
+                  setPrayerOffsetMin(next);
+                  localStorage.setItem("athar_prayer_offset_minutes", String(next));
+                  await scheduleDailyPrayerNotifications();
+                  window.dispatchEvent(new CustomEvent("athar:location-updated"));
+                }}
+                className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-[#233830] text-xs font-bold cursor-pointer"
+              >
+                -1 د
+              </button>
+              <span className="text-xs font-extrabold font-mono" dir="ltr">
+                {prayerOffsetMin > 0 ? `+${prayerOffsetMin}` : prayerOffsetMin} min
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = Math.min(5, prayerOffsetMin + 1);
+                  setPrayerOffsetMin(next);
+                  localStorage.setItem("athar_prayer_offset_minutes", String(next));
+                  await scheduleDailyPrayerNotifications();
+                  window.dispatchEvent(new CustomEvent("athar:location-updated"));
+                }}
+                className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-[#233830] text-xs font-bold cursor-pointer"
+              >
+                +1 د
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#FAF8F5] dark:bg-[#071310] border border-stone-200 dark:border-[#1E3A32] p-3.5 flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-extrabold">تذكير صيام السنة</p>
+              <p className="text-[10px] text-stone-500 dark:text-stone-400">
+                قبل المغرب ليلة الإثنين والخميس والأيام البيض (13-15 هـ)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const next = !sunnahFastingEnabled;
+                setSunnahFastingEnabled(next);
+                localStorage.setItem("athar_sunnah_fasting_enabled", next ? "1" : "0");
+                await scheduleDailyPrayerNotifications();
+                toast.success(next ? "تم تفعيل تذكير صيام السنة" : "تم إيقاف تذكير صيام السنة");
+              }}
+              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                sunnahFastingEnabled
+                  ? "bg-[#0B4F3B] text-white"
+                  : "border border-stone-300 dark:border-[#233830]"
+              }`}
+            >
+              {sunnahFastingEnabled ? "مفعّل ✓" : "تفعيل"}
+            </button>
+          </div>
         </div>
       </div>
 

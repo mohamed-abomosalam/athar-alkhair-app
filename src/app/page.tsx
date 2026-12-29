@@ -319,6 +319,24 @@ export default function HomePage() {
                 <p className="text-[10px] text-stone-500 dark:text-stone-400 truncate">حصن المسلم</p>
               </div>
             </Link>
+
+            <Link
+              href="/ruqyah"
+              className="col-span-2 rounded-2xl bg-[#0B4F3B]/10 dark:bg-[#1A2E27] border border-[#0B4F3B]/30 dark:border-[#10B981]/30 p-3 flex items-center justify-between gap-2.5"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ShieldCheck className="w-5 h-5 text-[#0B4F3B] dark:text-[#10B981] shrink-0" strokeWidth={1.5} />
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[#0B4F3B] dark:text-[#6EE7B7] truncate">
+                    الرقية الشرعية الكاملة (صوت ونص أوفلاين)
+                  </p>
+                  <p className="text-[10px] text-stone-600 dark:text-stone-300 truncate">
+                    تعمل بدون إنترنت — القرآن الكريم والسنة الصحيحة
+                  </p>
+                </div>
+              </div>
+              <ArrowLeft className="w-4 h-4 text-[#0B4F3B] dark:text-[#10B981] shrink-0" />
+            </Link>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">

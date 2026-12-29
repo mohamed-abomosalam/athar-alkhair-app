@@ -190,26 +190,14 @@ export interface RadioStation {
 export const EGYPT_RADIO_STATIONS: RadioStation[] = [
   {
     id: "cairo-quran",
-    name: "إذاعة القرآن الكريم",
-    subtitle: "البث المباشر المتواصل",
+    name: "إذاعة القرآن الكريم من القاهرة",
+    subtitle: "البث المباشر 24/7",
     description:
-      "البث المباشر لإذاعة القرآن الكريم — تلاوات خاشعة وبرامج التفسير والفقه على مدار الساعة بدون إعلانات.",
+      "البث الحي المباشر لإذاعة القرآن الكريم من القاهرة على مدار الساعة بدون انقطاع أو إعلانات.",
     streamUrl: "https://stream.radiojar.com/8s5u5tpdtwzuv",
     fallbackUrls: [
-      "https://n0a.radiojar.com/8s5u5tpdtwzuv?rj-ttl=5&rj-tok=AAABjK",
-      "https://Qurango.net/radio/tarateel",
-    ],
-  },
-  {
-    id: "tilawah-radio",
-    name: "إذاعة دولة التلاوة",
-    subtitle: "تلاوات خاشعة 24 ساعة",
-    description:
-      "بث متواصل لأخشع التلاوات القرآنية بأصوات كبار القراء: الحصري، المنشاوي، عبدالباسط، مصطفى إسماعيل، والطبلاوي.",
-    streamUrl: "https://Qurango.net/radio/mahmoud_khalil_alhussary",
-    fallbackUrls: [
-      "https://Qurango.net/radio/mohammed_siddiq_alminshawi",
-      "https://Qurango.net/radio/abdulbasit_abdulsamad",
+      "https://n0e.radiojar.com/8s5u5tpdtwzuv",
+      "https://n0a.radiojar.com/8s5u5tpdtwzuv",
     ],
   },
 ];
@@ -220,113 +208,101 @@ export interface QuranReciter {
   origin: string;
   edition: string;
   mp3Server: string;
+  isOfflineCapable: boolean;
 }
 
 export const QURAN_RECITERS: QuranReciter[] = [
   {
-    id: "husary",
-    name: "محمود خليل الحصري",
-    origin: "مرتل متقن",
-    edition: "ar.husary",
-    mp3Server: "https://server13.mp3quran.net/husr",
+    id: "yasser",
+    name: "الشيخ ياسر الدوسري",
+    origin: "مصحف كامل أوفلاين — يعمل بدون إنترنت",
+    edition: "ar.alafasy",
+    mp3Server: "https://server11.mp3quran.net/yasser",
+    isOfflineCapable: true,
   },
   {
     id: "minshawi",
-    name: "محمد صديق المنشاوي",
-    origin: "تلاوة خاشعة",
+    name: "الشيخ محمد صديق المنشاوي",
+    origin: "بث أونلاين فائق الجودة — 114 سورة",
     edition: "ar.minshawi",
     mp3Server: "https://server10.mp3quran.net/minsh",
+    isOfflineCapable: false,
+  },
+];
+
+export interface SahihHadithItem {
+  id: string;
+  title: string;
+  text: string;
+  citation: string;
+  vocabulary: string;
+  meaning: string;
+}
+
+export const SAHIH_HADITHS: SahihHadithItem[] = [
+  {
+    id: "sh-1",
+    title: "الأعمال بالنيات",
+    text: "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى، فَمَنْ كَانَتْ هِجْرَتُهُ إِلَى دُنْيَا يُصِيبُهَا أَوْ إِلَى امْرَأَةٍ يَنْكِحُهَا فَهِجْرَتُهُ إِلَى مَا هَاجَرَ إِلَيْهِ.",
+    citation: "صحيح البخاري (1) وصحيح مسلم (1907)",
+    vocabulary: "امْرِئٍ: إنسان • يُصِيبُهَا: يدركها وينالها",
+    meaning: "صلاح الأعمال وقبولها عند الله متوقف على إخلاص النية لله تعالى وحده.",
   },
   {
-    id: "abdulbasit",
-    name: "عبدالباسط عبدالصمد",
-    origin: "مرتل",
-    edition: "ar.abdulbasitmurattal",
-    mp3Server: "https://server7.mp3quran.net/basit",
+    id: "sh-2",
+    title: "فضل قراءة القرآن وتعلّمه",
+    text: "خَيْرُكُمْ مَنْ تَعَلَّمَ القُرْآنَ وَعَلَّمَهُ.",
+    citation: "صحيح البخاري (5027)",
+    vocabulary: "خَيْرُكُمْ: أفضلكم وأعظمكم قدراً عند الله",
+    meaning: "بيان عظم شرف أهل القرآن تعلّماً وتدبّراً وتعليماً للناس.",
   },
   {
-    id: "mustafa-ismail",
-    name: "مصطفى إسماعيل",
-    origin: "تلاوة متميزة",
-    edition: "ar.husary",
-    mp3Server: "https://server8.mp3quran.net/mustafa",
+    id: "sh-3",
+    title: "المؤمن للمؤمن كالبنيان",
+    text: "المُؤْمِنُ لِلْمُؤْمِنِ كَالْبُنْيَانِ يَشُدُّ بَعْضُهُ بَعْضاً.",
+    citation: "صحيح البخاري (481) وصحيح مسلم (2585)",
+    vocabulary: "يَشُدُّ بَعْضُهُ بَعْضاً: يقوّي ويثبّت بعضه بعضاً",
+    meaning: "الحث على التكافل والتعاون وإغاثة الملهوفين والتبرع بالدم والصدقات.",
   },
   {
-    id: "tablawi",
-    name: "محمد محمود الطبلاوي",
-    origin: "تلاوة خاشعة",
-    edition: "ar.minshawi",
-    mp3Server: "https://server12.mp3quran.net/tblawi",
+    id: "sh-4",
+    title: "تفريج كربات المسلمين",
+    text: "مَنْ نَفَّسَ عَنْ مُؤْمِنٍ كُرْبَةً مِنْ كُرَبِ الدُّنْيَا نَفَّسَ اللَّهُ عَنْهُ كُرْبَةً مِنْ كُرَبِ يَوْمِ الْقِيَامَةِ، وَاللَّهُ فِي عَوْنِ الْعَبْدِ مَا كَانَ الْعَبْدُ فِي عَوْنِ أَخِيهِ.",
+    citation: "صحيح مسلم (2699)",
+    vocabulary: "نَفَّسَ: فرّج وخفّف • كُرْبَةً: شدة ومشقة عظيمة",
+    meaning: "الجزاء من جنس العمل؛ فمن سعى في إنقاذ مريض أو تفريج همٍّ أعانه الله في الدنيا والآخرة.",
   },
   {
-    id: "banna",
-    name: "محمود علي البنا",
-    origin: "مرتل",
-    edition: "ar.husary",
-    mp3Server: "https://server8.mp3quran.net/bna",
+    id: "sh-5",
+    title: "الصدقة الجارية بعد الموت",
+    text: "إِذَا مَاتَ الإِنْسَانُ انْقَطَعَ عَمَلُهُ إِلَّا مِنْ ثَلَاثَةٍ: إِلَّا مِنْ صَدَقَةٍ جَارِيَةٍ، أَوْ عِلْمٍ يُنْتَفَعُ بِهِ، أَوْ وَلَدٍ صَالِحٍ يَدْعُو لَهُ.",
+    citation: "صحيح مسلم (1631)",
+    vocabulary: "صَدَقَةٍ جَارِيَةٍ: وقف خيري يستمر نفعه وثوابه بعد الموت",
+    meaning: "أهمية إقامة الصدقات الجارية والدعاء للوالدين والأهل بالرحمة والمغفرة.",
   },
   {
-    id: "refaat",
-    name: "محمد رفعت",
-    origin: "تراث أصيل",
-    edition: "ar.abdulbasitmurattal",
-    mp3Server: "https://server14.mp3quran.net/refat",
+    id: "sh-6",
+    title: "الدال على الخير كفاعله",
+    text: "مَنْ دَلَّ عَلَى خَيْرٍ فَلَهُ مِثْلُ أَجْرِ فَاعِلِهِ.",
+    citation: "صحيح مسلم (1893)",
+    vocabulary: "دَلَّ: أرشد وساهم في نشره",
+    meaning: "نشر الخير والتطبيقات النافعة ومساعدة المرضى يكتب لصاحبه مثل أجر من عمل به.",
   },
   {
-    id: "naina",
-    name: "أحمد نعينع",
-    origin: "تلاوة خاشعة",
-    edition: "ar.husary",
-    mp3Server: "https://server11.mp3quran.net/ahmad_nu",
+    id: "sh-7",
+    title: "أفضل الصيام بعد رمضان",
+    text: "أَفْضَلُ الصِّيَامِ بَعْدَ رَمَضَانَ شَهْرُ اللَّهِ الْمُحَرَّمُ، وَأَفْضَلُ الصَّلَاةِ بَعْدَ الْفَرِيضَةِ صَلَاةُ اللَّيْلِ.",
+    citation: "صحيح مسلم (1163)",
+    vocabulary: "الفريضة: الصلوات الخمس المكتوبة",
+    meaning: "الترغيب في صيام التطوع وقيام الليل والمحافظة على النوافل.",
   },
   {
-    id: "alafasy",
-    name: "مشاري راشد العفاسي",
-    origin: "تلاوة مرتلة",
-    edition: "ar.alafasy",
-    mp3Server: "https://server8.mp3quran.net/afs",
-  },
-  {
-    id: "maher",
-    name: "ماهر المعيقلي",
-    origin: "تلاوة مرتلة",
-    edition: "ar.mahermuaiqly",
-    mp3Server: "https://server12.mp3quran.net/maher",
-  },
-  {
-    id: "dosari",
-    name: "ياسر الدوسري",
-    origin: "تلاوة خاشعة",
-    edition: "ar.alafasy",
-    mp3Server: "https://server11.mp3quran.net/yasser",
-  },
-  {
-    id: "qatami",
-    name: "ناصر القطامي",
-    origin: "تلاوة خاشعة",
-    edition: "ar.alafasy",
-    mp3Server: "https://server6.mp3quran.net/qtm",
-  },
-  {
-    id: "ghamdi",
-    name: "سعد الغامدي",
-    origin: "تلاوة مرتلة",
-    edition: "ar.alafasy",
-    mp3Server: "https://server7.mp3quran.net/s_gmd",
-  },
-  {
-    id: "abbad",
-    name: "فارس عباد",
-    origin: "تلاوة مرتلة",
-    edition: "ar.alafasy",
-    mp3Server: "https://server8.mp3quran.net/frs_a",
-  },
-  {
-    id: "abkar",
-    name: "إدريس أبكر",
-    origin: "تلاوة خاشعة",
-    edition: "ar.alafasy",
-    mp3Server: "https://server6.mp3quran.net/abkr",
+    id: "sh-8",
+    title: "صيام ثلاثة أيام من كل شهر",
+    text: "يَا أَبَا ذَرٍّ إِذَا صُمْتَ مِنَ الشَّهْرِ ثَلَاثَةَ أَيَّامٍ فَصُمْ ثَلَاثَ عَشْرَةَ وَأَرْبَعَ عَشْرَةَ وَخَمْسَ عَشْرَةَ.",
+    citation: "سنن الترمذي (761) والنسائي (2424) — حسنه الألباني",
+    vocabulary: "الأيام البيض: ليالي اكتمال القمر (13 و14 و15 هجرياً)",
+    meaning: "استحباب صيام الأيام البيض من كل شهر هجري وكونها تعدل صيام الدهر.",
   },
 ];
 

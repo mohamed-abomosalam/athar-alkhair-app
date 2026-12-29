@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BookMarked, Search, CheckCircle2, Copy, Share2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { SAHIH_HADITHS } from "@/lib/islamic-data";
 
 interface NawawiHadith {
   number: number;
@@ -22,7 +23,7 @@ interface DuaCategory {
 }
 
 export default function IslamicLibraryPage() {
-  const [tab, setTab] = useState<"nawawi" | "asma" | "duas">("nawawi");
+  const [tab, setTab] = useState<"sahih" | "nawawi" | "asma" | "duas">("sahih");
   const [hadiths, setHadiths] = useState<NawawiHadith[]>([]);
   const [names, setNames] = useState<AsmaName[]>([]);
   const [duas, setDuas] = useState<DuaCategory[]>([]);
@@ -97,6 +98,7 @@ export default function IslamicLibraryPage() {
 
       <div className="flex flex-wrap gap-2">
         {[
+          { id: "sahih", label: `الأحاديث الصحيحة (${SAHIH_HADITHS.length})` },
           { id: "nawawi", label: `الأربعون النووية (${readSet.length}/${hadiths.length || 42})` },
           { id: "asma", label: "أسماء الله الحسنى (99)" },
           { id: "duas", label: "جوامع الدعاء" },
@@ -115,6 +117,39 @@ export default function IslamicLibraryPage() {
           </button>
         ))}
       </div>
+
+      {tab === "sahih" && (
+        <div className="space-y-3">
+          {SAHIH_HADITHS.map((h) => (
+            <div
+              key={h.id}
+              className="rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] p-5 space-y-3 shadow-sm"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-extrabold text-[#0B4F3B] dark:text-[#10B981]">
+                  {h.title}
+                </h2>
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#C5A059]/15 text-[#B8860B] dark:text-[#FDE68A]">
+                  {h.citation}
+                </span>
+              </div>
+              <p className="font-amiri text-xl leading-loose text-[#111827] dark:text-[#F9FAFB]">
+                {h.text}
+              </p>
+              <div className="rounded-xl bg-[#FAF8F5] dark:bg-[#071310] border border-stone-200 dark:border-[#1E3A32] p-3 space-y-1.5 text-xs">
+                <p>
+                  <strong className="text-[#0B4F3B] dark:text-[#6EE7B7]">معاني المفردات: </strong>
+                  <span className="text-stone-700 dark:text-stone-300">{h.vocabulary}</span>
+                </p>
+                <p>
+                  <strong className="text-[#B8860B] dark:text-[#FDE68A]">معنى الحديث وما يُستفاد منه: </strong>
+                  <span className="text-stone-700 dark:text-stone-300">{h.meaning}</span>
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* TAB 1: 40 NAWAWI */}
       {tab === "nawawi" && (

@@ -23,6 +23,13 @@ import { useAdhanPreview } from "@/lib/adhan-audio-player";
 
 const HUB_FEATURES = [
   {
+    href: "/ruqyah",
+    title: "الرقية الشرعية الكاملة",
+    desc: "استماع صوتي مدمج أوفلاين مع آيات القرآن وأدعية السنة الصحيحة",
+    icon: ShieldCheck,
+    badge: "أوفلاين",
+  },
+  {
     href: "/waqf",
     title: "الوقف الرقمي وشجرة الصدقة",
     desc: "أنشئ صفحة صدقة جارية وشاركها لتتضاعف الحسنات في شجرة الأثر الحي",
