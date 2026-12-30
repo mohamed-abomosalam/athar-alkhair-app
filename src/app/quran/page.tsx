@@ -29,6 +29,7 @@ import {
   Eye,
   Compass,
   Sparkles,
+  Maximize2,
 } from "lucide-react";
 import { toast } from "sonner";
 import html2canvas from "html2canvas";
@@ -121,6 +122,12 @@ function QuranContent() {
   const [readerTheme, setReaderTheme] = useState<ReaderTheme>("paper");
   const [fontSize, setFontSize] = useState<number>(26);
   const [largePrintMode, setLargePrintMode] = useState<boolean>(false);
+  const [expandedMode, setExpandedMode] = useState<boolean>(false);
+  const expandedBoxRef = useRef<HTMLDivElement | null>(null);
+  const [autoFitFont, setAutoFitFont] = useState<{ fontSize: number; lineHeight: number }>({
+    fontSize: 21,
+    lineHeight: 1.62,
+  });
   const [mosqueSilentMode, setMosqueSilentMode] = useState<boolean>(false);
   const [yasserDownloading, setYasserDownloading] = useState<boolean>(false);
   const [yasserProgress, setYasserProgress] = useState<{ pct: number; label: string } | null>(null);
@@ -351,6 +358,29 @@ function QuranContent() {
     () => pagesByNumber[currentPage] ?? [],
     [pagesByNumber, currentPage]
   );
+
+  useEffect(() => {
+    if (!expandedMode) return;
+    const el = expandedBoxRef.current;
+    if (!el) return;
+
+    const totalChars = pageAyahs.reduce((sum, a) => sum + a.t.length + 6, 0) || 600;
+    const computeFit = () => {
+      const w = Math.max(240, el.clientWidth - 24);
+      const h = Math.max(300, el.clientHeight - 24);
+      const area = w * h;
+      // Estimate optimal font size so totalChars fit cleanly inside area without scrolling
+      const rawSize = Math.sqrt(area / (totalChars * 1.18));
+      const fontSize = Math.round(Math.max(15, Math.min(34, rawSize)));
+      const lineHeight = fontSize >= 26 ? 1.72 : fontSize >= 20 ? 1.62 : 1.5;
+      setAutoFitFont({ fontSize, lineHeight });
+    };
+
+    computeFit();
+    const ro = new ResizeObserver(computeFit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [expandedMode, pageAyahs]);
 
   const windowPages = useMemo(() => {
     const list: number[] = [];
@@ -871,13 +901,28 @@ function QuranContent() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
-            المصحف الشريف والتفسير الميسر (أوفلاين 100%)
-          </h1>
-          <p className="text-sm text-stone-600 dark:text-stone-300 mt-1">
-            اضغط على أي آية لقراءة التفسير الميسر فوراً بدون إنترنت، أو استمع للسور المدمجة
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B3B2E] dark:text-[#10B981]">
+              المصحف الشريف والتفسير الميسر (أوفلاين 100%)
+            </h1>
+            <p className="text-sm text-stone-600 dark:text-stone-300 mt-1">
+              اضغط على أي آية لقراءة التفسير الميسر فوراً بدون إنترنت، أو استمع للسور المدمجة
+            </p>
+          </div>
+          {tab === "mushaf" && (
+            <button
+              type="button"
+              onClick={() => {
+                setReadingMode("page");
+                setExpandedMode(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B3B2E] dark:bg-[#10B981] text-white dark:text-[#071310] text-xs font-bold px-3.5 min-h-[40px] cursor-pointer shrink-0"
+            >
+              <Maximize2 className="w-4 h-4" strokeWidth={1.5} />
+              <span>ملء الشاشة</span>
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -1910,6 +1955,100 @@ function QuranContent() {
         )}
       </AnimatePresence>
 
+      {/* In-App Expanded Mushaf View (System Bars Stay Visible) */}
+      {expandedMode && (
+        <div
+          className={`fixed inset-0 z-50 w-full h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col ${READER_THEME_STYLES[readerTheme]}`}
+        >
+          <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-2.5 border-b border-current/15">
+            <button
+              type="button"
+              onClick={() => setExpandedMode(false)}
+              aria-label="خروج من وضع ملء الشاشة"
+              className="w-10 h-10 rounded-xl bg-black/10 dark:bg-white/10 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="text-center">
+              <p className="text-xs sm:text-sm font-extrabold">{currentPageSurahName}</p>
+              <p className="text-[11px] opacity-75">
+                صفحة {currentPage} من 604 • الجزء {currentPageJuz}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={goPrevPage}
+                disabled={currentPage <= 1}
+                aria-label="الصفحة السابقة"
+                className="p-2 rounded-xl border border-current/20 disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={goNextPage}
+                disabled={currentPage >= 604}
+                aria-label="الصفحة التالية"
+                className="p-2 rounded-xl border border-current/20 disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            ref={expandedBoxRef}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+            className="relative flex-1 overflow-hidden px-4 py-3 flex items-center justify-center"
+          >
+            {/* Right Edge Tap Zone -> Previous Page in RTL */}
+            <button
+              type="button"
+              aria-label="الصفحة السابقة"
+              onClick={goPrevPage}
+              className="absolute inset-y-0 right-0 w-[14%] z-10 cursor-pointer"
+            />
+            {/* Left Edge Tap Zone -> Next Page in RTL */}
+            <button
+              type="button"
+              aria-label="الصفحة التالية"
+              onClick={goNextPage}
+              className="absolute inset-y-0 left-0 w-[14%] z-10 cursor-pointer"
+            />
+
+            <div
+              className="font-amiri text-justify w-full max-w-3xl mx-auto"
+              style={{
+                fontSize: `${autoFitFont.fontSize}px`,
+                lineHeight: autoFitFont.lineHeight,
+              }}
+            >
+              {pageAyahs.map((ayah) => (
+                <span
+                  key={ayah.n}
+                  onClick={() => setActiveAyah(ayah)}
+                  className="cursor-pointer rounded-lg hover:bg-[#C5A059]/20 px-0.5"
+                >
+                  {ayah.ns === 1 && (
+                    <span className="block text-center font-cairo text-xs font-bold my-1.5 py-1 rounded-lg bg-[#C5A059]/15 border border-[#C5A059]/40">
+                      {ayah.surahName}
+                    </span>
+                  )}
+                  {ayah.t}{" "}
+                  <span className="inline-block text-[0.65em] font-cairo text-[#C5A059] mx-1">
+                    ﴿{ayah.ns}﴾
+                  </span>{" "}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* TAFSIR AL-MUYASSAR BOTTOM SHEET */}
       <AnimatePresence>
         {activeAyah && (
@@ -1918,7 +2057,7 @@ function QuranContent() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setActiveAyah(null)}
-            className="fixed inset-0 z-[90] bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+            className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           >
             <motion.div
               initial={{ y: "100%" }}

@@ -51,6 +51,7 @@ import {
   sanitizeNetworkError,
 } from "@/lib/supabase";
 import { getApiUrl } from "@/lib/api-url";
+import { ArabicDatePicker } from "@/components/ArabicDatePicker";
 import {
   isDisposableEmail,
   DISPOSABLE_EMAIL_ERROR_AR,
@@ -114,13 +115,18 @@ export default function BloodBankPage() {
   const [revealTimestamps, setRevealTimestamps] = useState<number[]>([]);
 
   // Auth Gate state: explicit 'login' | 'register' | 'verify_otp'
-  const [authMode, setAuthMode] = useState<"login" | "register" | "verify_otp">("register");
+  const [authMode, setAuthMode] = useState<"login" | "register" | "verify_otp" | "forgot_password">("register");
   const [signedInUserId, setSignedInUserId] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(false);
   const [registrationSent, setRegistrationSent] = useState<boolean>(false);
   const [resendCooldown, setResendCooldown] = useState<number>(0);
   const [otpToken, setOtpToken] = useState<string>("");
   const [failCooldownUntil, setFailCooldownUntil] = useState<number>(0);
+  const [resetEmail, setResetEmail] = useState<string>("");
+  const [newPasswordInput, setNewPasswordInput] = useState<string>("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState<string>("");
+  const [showNewPass, setShowNewPass] = useState<boolean>(false);
+  const [changingPass, setChangingPass] = useState<boolean>(false);
 
   // Login fields
   const [loginIdentifier, setLoginIdentifier] = useState("");
@@ -562,6 +568,72 @@ export default function BloodBankPage() {
     } catch (err) {
       setAuthLoading(false);
       toast.error(sanitizeNetworkError(err));
+    }
+  };
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetEmail = resetEmail.trim();
+    if (!targetEmail.includes("@")) {
+      toast.error("يرجى إدخال البريد الإلكتروني المرتبط بحسابك.");
+      return;
+    }
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      toast.error("استعادة كلمة المرور تتطلب اتصالاً بالإنترنت.");
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const { error } = await withSupabaseRetry(() =>
+        supabase.auth.resetPasswordForEmail(targetEmail, {
+          redirectTo: Capacitor.isNativePlatform()
+            ? "atharalkhair://auth/callback"
+            : window.location.origin,
+        })
+      );
+      setAuthLoading(false);
+      if (error) {
+        toast.error(sanitizeNetworkError(error));
+        return;
+      }
+      toast.success("تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني بنجاح.");
+      setAuthMode("login");
+    } catch (err) {
+      setAuthLoading(false);
+      toast.error(sanitizeNetworkError(err));
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPasswordInput.length < 8 || !/[a-zA-Z]/.test(newPasswordInput) || !/\d/.test(newPasswordInput)) {
+      toast.error("يجب أن تتكون كلمة المرور الجديدة من 8 أحرف وأرقام على الأقل.");
+      return;
+    }
+    if (newPasswordInput !== confirmNewPassword) {
+      toast.error("كلمة المرور الجديدة وتأكيدها غير متطابقين.");
+      return;
+    }
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      toast.error("تغيير كلمة المرور يتطلب اتصالاً بالإنترنت.");
+      return;
+    }
+    setChangingPass(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPasswordInput });
+      if (error) {
+        toast.error(sanitizeNetworkError(error));
+      } else {
+        toast.success("تم تحديث كلمة المرور بنجاح.");
+        setNewPasswordInput("");
+        setConfirmNewPassword("");
+      }
+    } catch (err) {
+      toast.error(sanitizeNetworkError(err));
+    } finally {
+      setChangingPass(false);
     }
   };
 
@@ -1648,13 +1720,7 @@ export default function BloodBankPage() {
 
                   <div>
                     <label className="block text-xs font-bold mb-1">5. تاريخ الميلاد *</label>
-                    <input
-                      type="date"
-                      required
-                      value={birthDate}
-                      onChange={(e) => setBirthDate(e.target.value)}
-                      className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm"
-                    />
+                    <ArabicDatePicker value={birthDate} onChange={setBirthDate} />
                   </div>
 
                   <div>
@@ -1755,6 +1821,38 @@ export default function BloodBankPage() {
                     {authLoading ? "جاري التفعيل..." : "تفعيل الحساب والدخول"}
                   </button>
                 </form>
+              ) : authMode === "forgot_password" ? (
+                <form onSubmit={handleForgotPassword} className="space-y-4">
+                  <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+                    أدخل بريدك الإلكتروني المسجل وسنرسل لك رابطاً آمناً لإعادة تعيين كلمة المرور.
+                  </p>
+                  <div>
+                    <label className="block text-xs font-bold mb-1">البريد الإلكتروني</label>
+                    <input
+                      type="email"
+                      required
+                      dir="ltr"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      placeholder="name@gmail.com"
+                      className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm text-left"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={authLoading}
+                    className="w-full rounded-xl bg-[#0F5132] text-white font-bold min-h-[48px] text-sm cursor-pointer disabled:opacity-60"
+                  >
+                    {authLoading ? "جاري الإرسال..." : "إرسال رابط الاستعادة"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAuthMode("login")}
+                    className="w-full text-center text-xs font-bold text-stone-500 underline cursor-pointer"
+                  >
+                    العودة إلى تسجيل الدخول
+                  </button>
+                </form>
               ) : (
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div>
@@ -1789,6 +1887,18 @@ export default function BloodBankPage() {
                         className="absolute left-3 top-2.5 text-stone-400 cursor-pointer"
                       >
                         {showLoginPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetEmail(loginIdentifier.includes("@") ? loginIdentifier : "");
+                          setAuthMode("forgot_password");
+                        }}
+                        className="text-xs font-bold text-[#0F5132] dark:text-[#6EE7B7] underline cursor-pointer"
+                      >
+                        نسيت كلمة المرور؟
                       </button>
                     </div>
                   </div>
@@ -1937,6 +2047,50 @@ export default function BloodBankPage() {
                   </button>
                 </div>
               </div>
+
+              {/* Change Password Card */}
+              <form
+                onSubmit={handleChangePassword}
+                className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 space-y-3"
+              >
+                <h3 className="text-sm font-extrabold text-[#0F5132] dark:text-[#10B981]">
+                  تغيير كلمة المرور
+                </h3>
+                <div className="relative">
+                  <input
+                    type={showNewPass ? "text" : "password"}
+                    minLength={8}
+                    required
+                    value={newPasswordInput}
+                    onChange={(e) => setNewPasswordInput(e.target.value)}
+                    placeholder="كلمة المرور الجديدة (8 أحرف وأرقام على الأقل)"
+                    className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm pl-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPass((v) => !v)}
+                    className="absolute left-3 top-2.5 text-stone-400 cursor-pointer"
+                  >
+                    {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <input
+                  type={showNewPass ? "text" : "password"}
+                  minLength={8}
+                  required
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  placeholder="تأكيد كلمة المرور الجديدة"
+                  className="w-full rounded-xl border border-stone-200 dark:border-[#233830] bg-[#F8F7F4] dark:bg-[#090F0D] px-3.5 py-2.5 text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={changingPass}
+                  className="w-full rounded-xl bg-[#0F5132] text-white text-xs font-bold min-h-[42px] cursor-pointer disabled:opacity-60"
+                >
+                  {changingPass ? "جاري التحديث..." : "تحديث كلمة المرور"}
+                </button>
+              </form>
 
               {/* Honor Card & PDF Certificate */}
               <div className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 space-y-3">

@@ -17,9 +17,11 @@ import {
   ChevronLeft,
   Volume2,
   Square,
+  Share2,
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAdhanPreview } from "@/lib/adhan-audio-player";
+import { shareAtharApp } from "@/lib/share-app";
 
 const HUB_FEATURES = [
   {
@@ -163,6 +165,18 @@ export default function HubPage() {
       {/* Quick Settings Card */}
       <div className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-4 space-y-2.5">
         <p className="text-xs font-bold text-stone-500 dark:text-stone-400">إعدادات سريعة</p>
+
+        <button
+          type="button"
+          onClick={shareAtharApp}
+          className="w-full flex items-center justify-between rounded-xl bg-[#0B4F3B] text-white px-4 min-h-[44px] text-xs font-bold cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            <Share2 className="w-4 h-4 text-[#FDE68A]" />
+            <span>مشاركة التطبيق كصدقة جارية</span>
+          </span>
+          <span className="text-[#FDE68A]">مشاركة</span>
+        </button>
 
         <button
           type="button"

@@ -128,4 +128,18 @@ public class NativeAdhanPlugin extends Plugin {
         AdhanPlayerHolder.stopAdhan(getContext(), true);
         call.resolve();
     }
+
+    @PluginMethod
+    public void playPreview(PluginCall call) {
+        boolean isFajr = Boolean.TRUE.equals(call.getBoolean("isFajr", false));
+        AdhanPlayerHolder.playPreview(getContext(), isFajr);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopPreview(PluginCall call) {
+        boolean notify = Boolean.TRUE.equals(call.getBoolean("notify", false));
+        AdhanPlayerHolder.stopAdhan(getContext(), notify);
+        call.resolve();
+    }
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
+import { NativeAdhan } from "@/lib/prayer-notifications";
 
 let sharedAudio: HTMLAudioElement | null = null;
 let currentTrackId: string | null = null;
@@ -16,6 +17,9 @@ function notifySubscribers() {
 
 export function stopAdhanPreview(dispatchDua = true) {
   const wasPlaying = currentTrackId !== null;
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+    NativeAdhan.stopPreview({ notify: false }).catch(() => undefined);
+  }
   if (sharedAudio) {
     try {
       sharedAudio.pause();
@@ -35,6 +39,19 @@ export function stopAdhanPreview(dispatchDua = true) {
 export async function playAdhanPreview(src: string, trackId: string): Promise<boolean> {
   if (typeof window === "undefined") return false;
   stopAdhanPreview(false);
+
+  if (Capacitor.isNativePlatform() && src.includes("adhan-adel-katib")) {
+    try {
+      const isFajr = src.includes("fajr");
+      await NativeAdhan.playPreview({ isFajr });
+      currentTrackId = trackId;
+      notifySubscribers();
+      return true;
+    } catch {
+      stopAdhanPreview(false);
+      return false;
+    }
+  }
 
   try {
     const audio = new Audio(src);

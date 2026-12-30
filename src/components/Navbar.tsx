@@ -23,10 +23,12 @@ import {
   LogOut,
   LayoutGrid,
   Bell,
+  Share2,
 } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
 import { useTheme } from "./ThemeProvider";
 import { getSupabaseClient } from "@/lib/supabase";
+import { shareAtharApp } from "@/lib/share-app";
 import { toast } from "sonner";
 
 const NAV_ITEMS = [
@@ -136,6 +138,16 @@ export function Navbar() {
         </Link>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={shareAtharApp}
+            aria-label="مشاركة التطبيق كصدقة جارية"
+            title="مشاركة التطبيق كصدقة جارية"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl border border-[#C8A951]/50 bg-white dark:bg-[#121E1A] text-[#B8860B] dark:text-[#FDE68A] cursor-pointer"
+          >
+            <Share2 className="w-4 h-4" strokeWidth={1.5} />
+          </button>
+
           <button
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent("athar:open-permissions"))}

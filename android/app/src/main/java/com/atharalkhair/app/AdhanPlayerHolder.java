@@ -46,6 +46,17 @@ public class AdhanPlayerHolder {
         postHeadsUpNotification(appContext, title, body);
         registerHardwareStopReceiver(appContext);
 
+        startRawMediaPlayer(appContext, isFajr, true);
+    }
+
+    public static synchronized void playPreview(Context context, boolean isFajr) {
+        stopAdhan(context, false);
+        Context appContext = context.getApplicationContext();
+        registerHardwareStopReceiver(appContext);
+        startRawMediaPlayer(appContext, isFajr, false);
+    }
+
+    private static void startRawMediaPlayer(Context appContext, boolean isFajr, boolean isAlarm) {
         try {
             int resId = isFajr ? R.raw.adhan_adel_katib_fajr : R.raw.adhan_adel_katib;
             AssetFileDescriptor afd = appContext.getResources().openRawResourceFd(resId);
@@ -53,7 +64,7 @@ public class AdhanPlayerHolder {
                 MediaPlayer mp = new MediaPlayer();
                 mp.setAudioAttributes(
                     new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setUsage(isAlarm ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 );

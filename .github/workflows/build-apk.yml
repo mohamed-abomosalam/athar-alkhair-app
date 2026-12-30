@@ -35,7 +35,7 @@ jobs:
           CAPACITOR_BUILD: "true"
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://brckslrszgnllvibkmqh.supabase.co' }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_Sb9L8rM4G5CUUnBxF-yhNw_4soCP5uX' }}
-        run: npm run build
+        run: node scripts/cap-build.mjs
 
       - name: Sync Capacitor Android
         run: npx cap sync android

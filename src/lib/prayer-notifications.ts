@@ -9,6 +9,8 @@ interface NativeAdhanPluginInterface {
   }) => Promise<{ scheduled: boolean }>;
   scheduleWeeklyPrayers: (opts: { prayersJson: string }) => Promise<{ scheduled: number }>;
   stopAdhan: () => Promise<void>;
+  playPreview: (opts: { isFajr: boolean }) => Promise<void>;
+  stopPreview: (opts: { notify: boolean }) => Promise<void>;
 }
 
 export const NativeAdhan = registerPlugin<NativeAdhanPluginInterface>("NativeAdhan");
