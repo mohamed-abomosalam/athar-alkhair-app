@@ -52,6 +52,7 @@ import {
 } from "@/lib/supabase";
 import { getApiUrl } from "@/lib/api-url";
 import { ArabicDatePicker } from "@/components/ArabicDatePicker";
+import { useAtharStore } from "@/store/useAtharStore";
 import {
   isDisposableEmail,
   DISPOSABLE_EMAIL_ERROR_AR,
@@ -156,6 +157,10 @@ export default function BloodBankPage() {
   const [confirmDonatedModal, setConfirmDonatedModal] = useState(false);
   const [confirmDeleteModal, setConfirmDeleteModal] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const { adhkarProgress, tasbihLifetime } = useAtharStore();
+  const editSectionRef = useRef<HTMLDivElement>(null);
+  const passwordSectionRef = useRef<HTMLFormElement>(null);
+  const certificateSectionRef = useRef<HTMLDivElement>(null);
 
   // Pre-check modal
   const [preCheckOpen, setPreCheckOpen] = useState(false);
@@ -198,6 +203,18 @@ export default function BloodBankPage() {
     };
 
     const loadData = async () => {
+      if (typeof window !== "undefined") {
+        const sp = new URLSearchParams(window.location.search);
+        if (sp.get("tab") === "account" || sp.get("tab") === "portal" || sp.get("cert") === "1") {
+          setMainTab("account");
+        }
+        if (sp.get("cert") === "1") {
+          setTimeout(() => {
+            certificateSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 500);
+        }
+      }
+
       const cachedProfileRaw =
         localStorage.getItem("athar_alkhair_profile_v1") ??
         localStorage.getItem("athar_my_donor_profile");
@@ -435,6 +452,12 @@ export default function BloodBankPage() {
       setRegistrationSent(true);
       setResendCooldown(60);
       setAuthMode("login");
+      window.dispatchEvent(
+        new CustomEvent("athar:post-signup-welcome", {
+          detail: { fullName: cleanName, bloodType, city: cleanCity },
+        })
+      );
+      window.dispatchEvent(new Event("athar:profile-updated"));
       toast.success("تم إنشاء حسابك بنجاح! يرجى تسجيل الدخول.");
       return;
     }
@@ -494,6 +517,12 @@ export default function BloodBankPage() {
       setRegistrationSent(true);
       setResendCooldown(60);
       setAuthMode("login");
+      window.dispatchEvent(
+        new CustomEvent("athar:post-signup-welcome", {
+          detail: { fullName: cleanName, bloodType, city: cleanCity },
+        })
+      );
+      window.dispatchEvent(new Event("athar:profile-updated"));
       toast.success("تم إنشاء حسابك بنجاح! تفقد بريدك الإلكتروني لتفعيل الحساب.");
     } catch (err) {
       setAuthLoading(false);
@@ -817,6 +846,7 @@ export default function BloodBankPage() {
       is_paused: false,
       total_donations: nextTotal,
     });
+    window.dispatchEvent(new Event("athar:profile-updated"));
     toast.success("تقبل الله منك! تم تفعيل فترة الراحة الطبية 90 يوماً تلقائياً.");
   };
 
@@ -1925,29 +1955,100 @@ export default function BloodBankPage() {
             </div>
           ) : (
             <div className="space-y-5">
-              {/* Logged-in Donor Profile Card */}
-              <div className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Digital Donor Card & Earned Milestone Badges */}
+              <div className="rounded-3xl bg-[#0B3B24] text-white border border-[#D4AF37]/50 p-5 space-y-4 shadow-md">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-lg font-bold text-[#0F5132] dark:text-[#10B981]">
-                        ملف المتبرع {username ? `(@${username})` : ""}
-                      </h2>
-                      {livesSavedCount > 0 && (
-                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#C8A951]/20 text-[#C8A951]">
-                          🏅 منقذ أرواح ({livesSavedCount})
-                        </span>
-                      )}
-                    </div>
+                    <span className="text-[11px] font-bold text-[#FDE68A]">
+                      بطاقة المتبرع الرقمية {username ? `(@${username})` : ""}
+                    </span>
+                    <h2 className="text-xl font-extrabold mt-0.5">
+                      {fullName || "بطل العطاء الإنساني"}
+                    </h2>
+                    <p className="text-xs text-emerald-100 mt-0.5">
+                      {cityVillage || "غير محدد"}
+                      {birthDate && /^\d{4}-\d{2}-\d{2}$/.test(birthDate)
+                        ? ` • ${new Date().getFullYear() - Number(birthDate.slice(0, 4))} سنة`
+                        : ""}
+                    </p>
                   </div>
+
+                  <div className="flex items-center gap-2">
+                    <span
+                      dir="ltr"
+                      className="rounded-xl bg-[#B91C1C] text-white text-sm font-extrabold px-3 py-1.5 border border-[#FDE68A]/50"
+                    >
+                      {bloodType}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="inline-flex items-center gap-1 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold px-3 py-1.5 text-red-200 cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>خروج</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Milestone Badges */}
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/15 border border-[#D4AF37]/40 px-3 py-1 text-[11px] font-bold text-[#FDE68A]">
+                    🏅 متبرع مبادر
+                  </span>
+                  {(totalDonations >= 1 || livesSavedCount >= 1) && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#D4AF37] text-[#0F172A] px-3 py-1 text-[11px] font-extrabold">
+                      ❤️ منقذ حياة ({Math.max(totalDonations, livesSavedCount)})
+                    </span>
+                  )}
+                  {(tasbihLifetime > 0 || Object.keys(adhkarProgress).length > 0) && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/25 border border-emerald-300/40 px-3 py-1 text-[11px] font-bold text-emerald-100">
+                      📿 مواظب على الأذكار
+                    </span>
+                  )}
+                </div>
+
+                {/* Quick Shortcuts */}
+                <div className="grid grid-cols-3 gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={handleLogout}
-                    className="inline-flex items-center gap-1 rounded-xl border border-stone-200 dark:border-[#233830] text-xs font-bold px-3 py-1.5 text-[#B91C1C] cursor-pointer"
+                    onClick={() =>
+                      certificateSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    }
+                    className="rounded-xl bg-[#D4AF37] text-[#0F172A] text-[11px] font-extrabold py-2 px-2 cursor-pointer"
                   >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>تسجيل الخروج</span>
+                    عرض وتحميل شهادة التقدير
                   </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      editSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    }
+                    className="rounded-xl bg-white/15 hover:bg-white/20 text-white text-[11px] font-bold py-2 px-2 cursor-pointer"
+                  >
+                    تعديل البيانات
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      passwordSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    }
+                    className="rounded-xl bg-white/15 hover:bg-white/20 text-white text-[11px] font-bold py-2 px-2 cursor-pointer"
+                  >
+                    تغيير كلمة المرور
+                  </button>
+                </div>
+              </div>
+
+              {/* Logged-in Donor Profile Card */}
+              <div
+                ref={editSectionRef}
+                className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-bold text-[#0F5132] dark:text-[#10B981]">
+                    تعديل البيانات وحالة التوفر
+                  </h3>
                 </div>
 
                 {/* 90-Day Medical Rest Status Banner */}
@@ -2050,6 +2151,7 @@ export default function BloodBankPage() {
 
               {/* Change Password Card */}
               <form
+                ref={passwordSectionRef}
                 onSubmit={handleChangePassword}
                 className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 space-y-3"
               >
@@ -2093,7 +2195,10 @@ export default function BloodBankPage() {
               </form>
 
               {/* Honor Card & PDF Certificate */}
-              <div className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 space-y-3">
+              <div
+                ref={certificateSectionRef}
+                className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-5 space-y-3"
+              >
                 <div
                   ref={honorCardRef}
                   className="rounded-2xl bg-[#0F5132] text-white p-5 space-y-3 text-center border border-[#C8A951]/50"

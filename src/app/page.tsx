@@ -27,6 +27,14 @@ import { HomeExtras } from "@/components/HomeExtras";
 import { EmotionalCompanionCard } from "@/components/EmotionalCompanionCard";
 import { DailyVerseCard } from "@/components/DailyVerseCard";
 import { DECEASED_PRAYERS, SADAQAH_DEDICATION_TEXT } from "@/lib/islamic-data";
+import {
+  INITIAL_EMERGENCY_REQUESTS,
+  getDonorEligibility,
+  type DonorProfile,
+  type EmergencyRequest,
+} from "@/lib/egypt-data";
+import { getSupabaseClient } from "@/lib/supabase";
+import { normalizeArabic } from "@/lib/offlineChatEngine";
 import { useAtharStore } from "@/store/useAtharStore";
 import {
   MANUAL_CITY_PRESETS,
@@ -95,12 +103,14 @@ const MODULES = [
 
 export default function HomePage() {
   const [prayerIdx, setPrayerIdx] = useState(0);
-  const { lastRead: storeLastRead } = useAtharStore();
+  const { lastRead: storeLastRead, adhkarProgress, tasbihLifetime } = useAtharStore();
   const [localLastRead, setLocalLastRead] = useState<{ surahName: string; page: number } | null>(null);
   const [nextPrayerName, setNextPrayerName] = useState("...");
   const [countdown, setCountdown] = useState("--:--:--");
   const [methodBadge, setMethodBadge] = useState("تقويم أم القرى — المدينة المنورة");
   const [selectedCityId, setSelectedCityId] = useState("madinah");
+  const [memberProfile, setMemberProfile] = useState<DonorProfile | null>(null);
+  const [matchingSos, setMatchingSos] = useState<EmergencyRequest | null>(null);
 
   const isMorningTime = useMemo(() => {
     const h = new Date().getHours();
@@ -192,7 +202,110 @@ export default function HomePage() {
     };
   }, []);
 
+  useEffect(() => {
+    const syncMember = async () => {
+      try {
+        const rawProfile = localStorage.getItem("athar_alkhair_profile_v1");
+        if (!rawProfile) {
+          setMemberProfile(null);
+          setMatchingSos(null);
+          return;
+        }
+        const parsed = JSON.parse(rawProfile) as DonorProfile;
+        if (!parsed?.user_id) {
+          setMemberProfile(null);
+          return;
+        }
+        setMemberProfile(parsed);
+
+        const cityNorm = normalizeArabic(parsed.city_village || parsed.governorate || "").replace(/\s+/g, "");
+        let sosCandidates: EmergencyRequest[] = INITIAL_EMERGENCY_REQUESTS;
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          const { data } = await supabase
+            .from("emergency_requests")
+            .select("*")
+            .eq("is_fulfilled", false)
+            .eq("blood_type", parsed.blood_type)
+            .limit(5);
+          if (data && data.length > 0) {
+            sosCandidates = data as EmergencyRequest[];
+          }
+        }
+        const matched = sosCandidates.find((r) => {
+          if (r.is_fulfilled || r.blood_type !== parsed.blood_type) return false;
+          if (!cityNorm) return true;
+          const rCity = normalizeArabic(`${r.city_village} ${r.governorate}`).replace(/\s+/g, "");
+          return rCity.includes(cityNorm) || cityNorm.includes(rCity);
+        });
+        setMatchingSos(matched ?? null);
+      } catch {
+        setMemberProfile(null);
+      }
+    };
+
+    syncMember();
+    window.addEventListener("athar:profile-updated", syncMember);
+    window.addEventListener("storage", syncMember);
+    return () => {
+      window.removeEventListener("athar:profile-updated", syncMember);
+      window.removeEventListener("storage", syncMember);
+    };
+  }, []);
+
+  const handleToggleMemberAvailability = async () => {
+    if (!memberProfile) return;
+    const nextPaused = !memberProfile.is_paused;
+    const updated: DonorProfile = { ...memberProfile, is_paused: nextPaused };
+    setMemberProfile(updated);
+    localStorage.setItem("athar_alkhair_profile_v1", JSON.stringify(updated));
+    const supabase = getSupabaseClient();
+    if (supabase && memberProfile.user_id && memberProfile.user_id !== "local-user") {
+      await supabase
+        .from("donors")
+        .update({ is_paused: nextPaused, is_available: !nextPaused })
+        .eq("user_id", memberProfile.user_id);
+    }
+    window.dispatchEvent(new Event("athar:profile-updated"));
+    toast.success(nextPaused ? "تم تحديث حالتك إلى: غير متاح مؤقتاً" : "تم تحديث حالتك إلى: متاح للتبرع");
+  };
+
+  const handleLogDonationFromHome = async () => {
+    if (!memberProfile) return;
+    const todayDate = new Date().toISOString().slice(0, 10);
+    const updated: DonorProfile = {
+      ...memberProfile,
+      last_donation_date: todayDate,
+      is_paused: false,
+      total_donations: (memberProfile.total_donations ?? 0) + 1,
+    };
+    setMemberProfile(updated);
+    localStorage.setItem("athar_alkhair_profile_v1", JSON.stringify(updated));
+    const supabase = getSupabaseClient();
+    if (supabase && memberProfile.user_id && memberProfile.user_id !== "local-user") {
+      await supabase
+        .from("donors")
+        .update({
+          last_donation_date: todayDate,
+          is_paused: false,
+          total_donations: updated.total_donations,
+        })
+        .eq("user_id", memberProfile.user_id);
+    }
+    window.dispatchEvent(new Event("athar:profile-updated"));
+    toast.success("تقبل الله منك! تم توثيق التبرع وتفعيل عداد الـ 90 يوماً.");
+  };
+
   const resumeInfo = storeLastRead ?? localLastRead;
+  const completedAdhkarCount = useMemo(() => {
+    let total = 0;
+    for (const cat of Object.values(adhkarProgress)) {
+      for (const cnt of Object.values(cat)) {
+        if (cnt > 0) total += 1;
+      }
+    }
+    return total;
+  }, [adhkarProgress]);
 
   const handlePray = () => {
     const prayer = DECEASED_PRAYERS[prayerIdx];
@@ -202,6 +315,79 @@ export default function HomePage() {
 
   return (
     <div className="space-y-10">
+      {memberProfile && (
+        <motion.section
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="rounded-3xl bg-[#0B3B24] text-white border-2 border-[#D4AF37]/60 p-5 space-y-4 shadow-md islamic-pattern-bg"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <span className="text-[11px] font-bold text-[#FDE68A]">
+                مركز العضو والمتبرع — أثر الخير
+              </span>
+              <h2 className="text-lg font-extrabold mt-0.5">
+                أهلاً بك يا {memberProfile.full_name}
+              </h2>
+              <p className="text-xs text-emerald-100 mt-0.5">
+                {memberProfile.city_village || memberProfile.governorate} •{" "}
+                {getDonorEligibility(memberProfile).label}
+              </p>
+            </div>
+            <span
+              dir="ltr"
+              className="rounded-xl bg-[#B91C1C] text-white text-sm font-extrabold px-3 py-1 border border-[#FDE68A]/50"
+            >
+              {memberProfile.blood_type}
+            </span>
+          </div>
+
+          {matchingSos && (
+            <Link
+              href="/blood"
+              className="block rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37] p-3 text-xs font-extrabold text-[#FDE68A]"
+            >
+              🚨 توجد حالة عاجلة بحاجة لفصيلة ({matchingSos.blood_type}) في مدينتك — اضغط للمساعدة
+            </Link>
+          )}
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleToggleMemberAvailability}
+              className="rounded-xl bg-white/15 hover:bg-white/20 text-white text-xs font-bold min-h-[42px] px-3 cursor-pointer"
+            >
+              {memberProfile.is_paused ? "الحالة: غير متاح (تفعيل)" : "متاح للتبرع ✓"}
+            </button>
+            <Link
+              href="/blood?tab=portal&cert=1"
+              onClick={handleLogDonationFromHome}
+              className="inline-flex items-center justify-center rounded-xl bg-[#D4AF37] text-[#0F172A] text-xs font-extrabold min-h-[42px] px-3"
+            >
+              توثيق تبرع جديد
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/15 text-xs">
+            <Link
+              href={resumeInfo ? `/quran?page=${resumeInfo.page}` : "/quran"}
+              className="rounded-xl bg-white/10 p-2.5 space-y-0.5"
+            >
+              <p className="text-[10px] text-[#FDE68A] font-bold">متابعة القراءة</p>
+              <p className="font-bold truncate">
+                {resumeInfo ? `${resumeInfo.surahName} • ص ${resumeInfo.page}` : "ابدأ المصحف"}
+              </p>
+            </Link>
+            <Link href="/adhkar" className="rounded-xl bg-white/10 p-2.5 space-y-0.5">
+              <p className="text-[10px] text-[#FDE68A] font-bold">الذكر والتسبيح</p>
+              <p className="font-bold truncate">
+                أذكار: {completedAdhkarCount} • تسبيح: {tasbihLifetime}
+              </p>
+            </Link>
+          </div>
+        </motion.section>
+      )}
+
       <motion.section
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
