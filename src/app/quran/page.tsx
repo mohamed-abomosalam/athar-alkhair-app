@@ -385,15 +385,15 @@ function QuranContent() {
     if (!container || !textEl || boxDims.height <= 40) return;
 
     const availableHeight = container.clientHeight - 4;
-    let low = 16;
-    let high = 56;
-    let bestSize = 16;
+    let low = 15;
+    let high = 44;
+    let bestSize = 15;
 
-    // 14-step binary search (0.5px precision) for largest font that fits without vertical overflow
+    // 14-step binary search (0.5px precision) measured with lineHeight = 2.20 to prevent diacritic collision
     for (let step = 0; step < 14; step++) {
       const mid = Math.round(((low + high) / 2) * 2) / 2;
       textEl.style.fontSize = `${mid}px`;
-      textEl.style.lineHeight = "1.68";
+      textEl.style.lineHeight = "2.20";
       if (textEl.scrollHeight <= availableHeight) {
         bestSize = mid;
         low = mid;
@@ -403,10 +403,10 @@ function QuranContent() {
       if (high - low < 0.5) break;
     }
 
-    // Distribute remaining vertical space smoothly via lineHeight (1.68 .. 2.15)
+    // Distribute remaining vertical space strictly within 2.20 .. 2.45
     textEl.style.fontSize = `${bestSize}px`;
-    let bestLh = 1.68;
-    for (let lh = 1.72; lh <= 2.15; lh = Math.round((lh + 0.04) * 100) / 100) {
+    let bestLh = 2.2;
+    for (let lh = 2.24; lh <= 2.45; lh = Math.round((lh + 0.03) * 100) / 100) {
       textEl.style.lineHeight = String(lh);
       if (textEl.scrollHeight <= availableHeight) {
         bestLh = lh;
@@ -2044,7 +2044,7 @@ function QuranContent() {
             ref={expandedBoxRef}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            className="relative flex-1 min-h-0 w-full px-2.5 sm:px-4 py-1.5 flex flex-col justify-between overflow-hidden"
+            className="relative flex-1 min-h-0 w-full px-4 sm:px-6 py-2.5 flex flex-col justify-between overflow-hidden"
           >
             {/* Right Edge Tap Zone -> Previous Page in RTL */}
             <button
@@ -2063,7 +2063,7 @@ function QuranContent() {
 
             <div
               ref={expandedTextRef}
-              className="font-amiri w-full"
+              className="mushaf-uthmani-text w-full"
               style={{
                 fontSize: `${autoFitFont.fontSize}px`,
                 lineHeight: autoFitFont.lineHeight,
@@ -2078,12 +2078,15 @@ function QuranContent() {
                   className="cursor-pointer rounded-lg hover:bg-[#D4AF37]/20 px-0.5"
                 >
                   {ayah.ns === 1 && (
-                    <span className="block text-center font-cairo text-xs font-bold my-1 py-1 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/40">
+                    <span className="block text-center font-cairo text-xs font-bold my-1.5 py-1 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/40">
                       {ayah.surahName}
                     </span>
                   )}
                   {ayah.t}{" "}
-                  <span className="inline-block text-[0.65em] font-cairo text-[#C59B27] mx-0.5">
+                  <span
+                    className="inline-block font-cairo text-[#C59B27] mx-0.5"
+                    style={{ fontSize: "0.78em", verticalAlign: "baseline" }}
+                  >
                     ﴿{ayah.ns}﴾
                   </span>{" "}
                 </span>

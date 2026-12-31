@@ -6,7 +6,7 @@
   src: url("/fonts/AmiriQuran-Regular.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
-  font-display: swap;
+  font-display: block;
 }
 
 @font-face {
@@ -64,6 +64,14 @@ body {
 
 .font-amiri {
   font-family: "AmiriLocal", Georgia, serif;
+}
+
+.mushaf-uthmani-text {
+  font-family: "AmiriLocal", Georgia, serif;
+  letter-spacing: 0 !important;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1, "mark" 1, "mkmk" 1;
+  text-rendering: optimizeLegibility;
+  word-spacing: 0.04em;
 }
 
 .font-cairo {
