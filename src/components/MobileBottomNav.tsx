@@ -4,13 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
 import { motion } from "framer-motion";
-import { Home, BookOpen, Sparkles, Droplet, LayoutGrid } from "lucide-react";
+import { Home, LayoutGrid } from "lucide-react";
+import {
+  RehalQuranIcon,
+  RubElHizbIcon,
+  HeartDropBloodIcon,
+} from "@/components/IslamicIcons";
 
 const BOTTOM_ITEMS = [
   { href: "/", label: "الرئيسية", icon: Home },
-  { href: "/quran", label: "المصحف", icon: BookOpen },
-  { href: "/adhkar", label: "الأذكار", icon: Sparkles },
-  { href: "/blood", label: "بنك الدم", icon: Droplet },
+  { href: "/quran", label: "المصحف", icon: RehalQuranIcon },
+  { href: "/adhkar", label: "الأذكار", icon: RubElHizbIcon },
+  { href: "/blood", label: "بنك الدم", icon: HeartDropBloodIcon },
   { href: "/hub", label: "المزيد", icon: LayoutGrid },
 ];
 
@@ -27,7 +32,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="التنقل السريع"
-      className="shrink-0 z-40 pb-[env(safe-area-inset-bottom)] bg-white/95 dark:bg-[#121E1A]/95 backdrop-blur-md border-t border-stone-200 dark:border-[#233830] px-1.5 pt-1.5"
+      className="shrink-0 z-40 pb-[env(safe-area-inset-bottom)] bg-[#FAF6EE]/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-[#D4AF37]/30 px-2 pt-1.5 shadow-[0_-4px_20px_rgba(11,59,36,0.06)]"
     >
       <div className="grid grid-cols-5 gap-1 h-14 items-center">
         {BOTTOM_ITEMS.map((item) => {
@@ -38,24 +43,27 @@ export function MobileBottomNav() {
               key={item.href}
               href={item.href}
               onClick={triggerNavHaptic}
-              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] py-1 rounded-xl text-[11px] font-bold transition-colors ${
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] py-1 rounded-2xl text-[11px] font-bold transition-all active:scale-95 ${
                 active
-                  ? "text-[#0B4F3B] dark:text-[#10B981]"
-                  : "text-stone-600 dark:text-stone-300 hover:text-[#0B4F3B] dark:hover:text-[#10B981]"
+                  ? "text-white dark:text-[#071310]"
+                  : "text-slate-600 dark:text-slate-300 hover:text-[#0F5132] dark:hover:text-[#D4AF37]"
               }`}
             >
               {active && (
                 <motion.span
                   layoutId="bottom-nav-indicator"
                   transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                  className="absolute inset-0 rounded-xl bg-[#0B4F3B]/10 dark:bg-[#1A2E27] -z-10"
+                  className="absolute inset-0 rounded-2xl bg-[#0F5132] dark:bg-[#10B981] border border-[#D4AF37]/60 shadow-sm -z-10"
                 />
               )}
               <Icon
                 className={`w-5 h-5 ${
-                  item.href === "/blood" && !active ? "text-[#B91C1C] dark:text-red-400" : ""
+                  active
+                    ? "text-[#D4AF37] dark:text-[#071310]"
+                    : item.href === "/blood"
+                    ? "text-[#B91C1C] dark:text-red-400"
+                    : ""
                 }`}
-                strokeWidth={1.5}
               />
               <span className="truncate max-w-full">{item.label}</span>
             </Link>

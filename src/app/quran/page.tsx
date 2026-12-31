@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import useEmblaCarousel from "embla-carousel-react";
@@ -124,9 +124,11 @@ function QuranContent() {
   const [largePrintMode, setLargePrintMode] = useState<boolean>(false);
   const [expandedMode, setExpandedMode] = useState<boolean>(false);
   const expandedBoxRef = useRef<HTMLDivElement | null>(null);
+  const expandedTextRef = useRef<HTMLDivElement | null>(null);
+  const [boxDims, setBoxDims] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const [autoFitFont, setAutoFitFont] = useState<{ fontSize: number; lineHeight: number }>({
-    fontSize: 21,
-    lineHeight: 1.62,
+    fontSize: 22,
+    lineHeight: 1.75,
   });
   const [mosqueSilentMode, setMosqueSilentMode] = useState<boolean>(false);
   const [yasserDownloading, setYasserDownloading] = useState<boolean>(false);
@@ -364,23 +366,58 @@ function QuranContent() {
     const el = expandedBoxRef.current;
     if (!el) return;
 
-    const totalChars = pageAyahs.reduce((sum, a) => sum + a.t.length + 6, 0) || 600;
-    const computeFit = () => {
-      const w = Math.max(240, el.clientWidth - 24);
-      const h = Math.max(300, el.clientHeight - 24);
-      const area = w * h;
-      // Estimate optimal font size so totalChars fit cleanly inside area without scrolling
-      const rawSize = Math.sqrt(area / (totalChars * 1.18));
-      const fontSize = Math.round(Math.max(15, Math.min(34, rawSize)));
-      const lineHeight = fontSize >= 26 ? 1.72 : fontSize >= 20 ? 1.62 : 1.5;
-      setAutoFitFont({ fontSize, lineHeight });
+    const updateDims = () => {
+      setBoxDims({
+        width: el.clientWidth,
+        height: el.clientHeight,
+      });
     };
-
-    computeFit();
-    const ro = new ResizeObserver(computeFit);
+    updateDims();
+    const ro = new ResizeObserver(updateDims);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [expandedMode, pageAyahs]);
+  }, [expandedMode]);
+
+  useLayoutEffect(() => {
+    if (!expandedMode) return;
+    const container = expandedBoxRef.current;
+    const textEl = expandedTextRef.current;
+    if (!container || !textEl || boxDims.height <= 40) return;
+
+    const availableHeight = container.clientHeight - 4;
+    let low = 16;
+    let high = 56;
+    let bestSize = 16;
+
+    // 14-step binary search (0.5px precision) for largest font that fits without vertical overflow
+    for (let step = 0; step < 14; step++) {
+      const mid = Math.round(((low + high) / 2) * 2) / 2;
+      textEl.style.fontSize = `${mid}px`;
+      textEl.style.lineHeight = "1.68";
+      if (textEl.scrollHeight <= availableHeight) {
+        bestSize = mid;
+        low = mid;
+      } else {
+        high = mid;
+      }
+      if (high - low < 0.5) break;
+    }
+
+    // Distribute remaining vertical space smoothly via lineHeight (1.68 .. 2.15)
+    textEl.style.fontSize = `${bestSize}px`;
+    let bestLh = 1.68;
+    for (let lh = 1.72; lh <= 2.15; lh = Math.round((lh + 0.04) * 100) / 100) {
+      textEl.style.lineHeight = String(lh);
+      if (textEl.scrollHeight <= availableHeight) {
+        bestLh = lh;
+      } else {
+        break;
+      }
+    }
+
+    textEl.style.lineHeight = String(bestLh);
+    setAutoFitFont({ fontSize: bestSize, lineHeight: bestLh });
+  }, [expandedMode, boxDims, pageAyahs]);
 
   const windowPages = useMemo(() => {
     const list: number[] = [];
@@ -1958,21 +1995,25 @@ function QuranContent() {
       {/* In-App Expanded Mushaf View (System Bars Stay Visible) */}
       {expandedMode && (
         <div
-          className={`fixed inset-0 z-50 w-full h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col ${READER_THEME_STYLES[readerTheme]}`}
+          className={`fixed inset-0 z-50 w-full h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col ${
+            mosqueSilentMode || readerTheme === "oled"
+              ? "bg-[#0B1120] text-[#F8FAFC]"
+              : "bg-[#FAF6EE] text-[#0F172A]"
+          }`}
         >
-          <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-2.5 border-b border-current/15">
+          <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b border-[#D4AF37]/30 bg-[#0B3B24] text-white">
             <button
               type="button"
               onClick={() => setExpandedMode(false)}
               aria-label="خروج من وضع ملء الشاشة"
-              className="w-10 h-10 rounded-xl bg-black/10 dark:bg-white/10 flex items-center justify-center cursor-pointer"
+              className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
 
             <div className="text-center">
-              <p className="text-xs sm:text-sm font-extrabold">{currentPageSurahName}</p>
-              <p className="text-[11px] opacity-75">
+              <p className="text-xs sm:text-sm font-extrabold text-[#FDE68A]">{currentPageSurahName}</p>
+              <p className="text-[10px] text-emerald-100">
                 صفحة {currentPage} من 604 • الجزء {currentPageJuz}
               </p>
             </div>
@@ -1983,7 +2024,7 @@ function QuranContent() {
                 onClick={goPrevPage}
                 disabled={currentPage <= 1}
                 aria-label="الصفحة السابقة"
-                className="p-2 rounded-xl border border-current/20 disabled:opacity-35 cursor-pointer"
+                className="p-2 rounded-xl border border-white/20 disabled:opacity-35 cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -1992,7 +2033,7 @@ function QuranContent() {
                 onClick={goNextPage}
                 disabled={currentPage >= 604}
                 aria-label="الصفحة التالية"
-                className="p-2 rounded-xl border border-current/20 disabled:opacity-35 cursor-pointer"
+                className="p-2 rounded-xl border border-white/20 disabled:opacity-35 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -2003,43 +2044,46 @@ function QuranContent() {
             ref={expandedBoxRef}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            className="relative flex-1 overflow-hidden px-4 py-3 flex items-center justify-center"
+            className="relative flex-1 min-h-0 w-full px-2.5 sm:px-4 py-1.5 flex flex-col justify-between overflow-hidden"
           >
             {/* Right Edge Tap Zone -> Previous Page in RTL */}
             <button
               type="button"
               aria-label="الصفحة السابقة"
               onClick={goPrevPage}
-              className="absolute inset-y-0 right-0 w-[14%] z-10 cursor-pointer"
+              className="absolute inset-y-0 right-0 w-[12%] z-10 cursor-pointer"
             />
             {/* Left Edge Tap Zone -> Next Page in RTL */}
             <button
               type="button"
               aria-label="الصفحة التالية"
               onClick={goNextPage}
-              className="absolute inset-y-0 left-0 w-[14%] z-10 cursor-pointer"
+              className="absolute inset-y-0 left-0 w-[12%] z-10 cursor-pointer"
             />
 
             <div
-              className="font-amiri text-justify w-full max-w-3xl mx-auto"
+              ref={expandedTextRef}
+              className="font-amiri w-full"
               style={{
                 fontSize: `${autoFitFont.fontSize}px`,
                 lineHeight: autoFitFont.lineHeight,
+                textAlign: "justify",
+                textAlignLast: "center",
               }}
             >
               {pageAyahs.map((ayah) => (
                 <span
                   key={ayah.n}
                   onClick={() => setActiveAyah(ayah)}
-                  className="cursor-pointer rounded-lg hover:bg-[#C5A059]/20 px-0.5"
+                  className="cursor-pointer rounded-lg hover:bg-[#D4AF37]/20 px-0.5"
                 >
                   {ayah.ns === 1 && (
-                    <span className="block text-center font-cairo text-xs font-bold my-1.5 py-1 rounded-lg bg-[#C5A059]/15 border border-[#C5A059]/40">
+                    <span className="block text-center font-cairo text-xs font-bold my-1 py-1 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/40">
                       {ayah.surahName}
                     </span>
                   )}
                   {ayah.t}{" "}
-                  <span className="inline-block text-[0.65em] font-cairo text-[#C5A059] mx-1">
+                  <span className="inline-block text-[0.65em] font-cairo text-[#C59B27] mx-0.5">
                     ﴿{ayah.ns}﴾
                   </span>{" "}
                 </span>

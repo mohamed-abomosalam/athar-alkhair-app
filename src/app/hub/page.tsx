@@ -8,8 +8,6 @@ import {
   ShieldCheck,
   HeartHandshake,
   Library,
-  Sparkles,
-  Radio,
   Info,
   Bell,
   Sun,
@@ -19,6 +17,11 @@ import {
   Square,
   Share2,
 } from "lucide-react";
+import {
+  RuqyahShieldIcon,
+  RubElHizbIcon,
+  CairoRadioIcon,
+} from "@/components/IslamicIcons";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAdhanPreview } from "@/lib/adhan-audio-player";
 import { shareAtharApp } from "@/lib/share-app";
@@ -28,7 +31,7 @@ const HUB_FEATURES = [
     href: "/ruqyah",
     title: "الرقية الشرعية الكاملة",
     desc: "استماع صوتي مدمج أوفلاين مع آيات القرآن وأدعية السنة الصحيحة",
-    icon: ShieldCheck,
+    icon: RuqyahShieldIcon,
     badge: "أوفلاين",
   },
   {
@@ -70,14 +73,14 @@ const HUB_FEATURES = [
     href: "/adhkar",
     title: "الأذكار والمسبحة الإلكترونية",
     desc: "أذكار حصن المسلم والرقية الشرعية مع عداد تسبيح دائم",
-    icon: Sparkles,
+    icon: RubElHizbIcon,
     badge: "أوفلاين",
   },
   {
     href: "/radio",
     title: "إذاعة القرآن الكريم",
-    desc: "بث مباشر متواصل مع مكتبة كبار القراء ومؤقت النوم",
-    icon: Radio,
+    desc: "بث مباشر متواصل من القاهرة بدون إعلانات مع مؤقت النوم",
+    icon: CairoRadioIcon,
     badge: "بث حي",
   },
   {
@@ -138,7 +141,7 @@ export default function HubPage() {
             <Link
               key={item.href}
               href={item.href}
-              className="rounded-2xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] p-4 flex items-center justify-between gap-3 hover:border-[#0B4F3B]/50 transition-colors"
+              className="rounded-2xl bg-[#FAF6EE] dark:bg-slate-900 border border-[#D4AF37]/30 p-4 flex items-center justify-between gap-3 hover:border-[#0F5132]/50 transition-colors shadow-sm"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="p-2.5 rounded-xl bg-[#0B4F3B]/10 dark:bg-[#1A2E27] text-[#0B4F3B] dark:text-[#6EE7B7] shrink-0">

@@ -34,21 +34,21 @@
 }
 
 :root {
-  --bg-page: #F8F7F4;
-  --bg-card: #FFFFFF;
-  --accent-primary: #0B4F3B;
-  --accent-gold: #B8860B;
-  --text-main: #111827;
-  --border-subtle: #E5E7EB;
+  --bg-page: #F3ECE0;
+  --bg-card: #FAF6EE;
+  --accent-primary: #0F5132;
+  --accent-gold: #C59B27;
+  --text-main: #0F172A;
+  --border-subtle: rgba(212, 175, 55, 0.3);
 }
 
 .dark {
-  --bg-page: #090F0D;
-  --bg-card: #121E1A;
+  --bg-page: #071310;
+  --bg-card: #0F172A;
   --accent-primary: #10B981;
-  --accent-gold: #FDE68A;
-  --text-main: #F9FAFB;
-  --border-subtle: #233830;
+  --accent-gold: #D4AF37;
+  --text-main: #F8FAFC;
+  --border-subtle: rgba(212, 175, 55, 0.25);
 }
 
 html,
@@ -86,12 +86,13 @@ nav,
 }
 
 .islamic-pattern-bg {
-  background-image: radial-gradient(rgba(11, 79, 59, 0.06) 1px, transparent 1px);
-  background-size: 20px 20px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23C59B27' stroke-opacity='0.11' stroke-width='1'%3E%3Cpolygon points='32,4 40,24 60,32 40,40 32,60 24,40 4,32 24,24'/%3E%3Crect x='14' y='14' width='36' height='36' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 64px 64px;
 }
 
 .dark .islamic-pattern-bg {
-  background-image: radial-gradient(rgba(16, 185, 129, 0.08) 1px, transparent 1px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23D4AF37' stroke-opacity='0.09' stroke-width='1'%3E%3Cpolygon points='32,4 40,24 60,32 40,40 32,60 24,40 4,32 24,24'/%3E%3Crect x='14' y='14' width='36' height='36' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 64px 64px;
 }
 
 ::-webkit-scrollbar {

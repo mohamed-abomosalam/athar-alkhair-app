@@ -4,11 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
-  Droplet,
-  Clock,
-  BookOpen,
-  Sparkles,
-  Radio,
   Heart,
   ShieldCheck,
   ArrowLeft,
@@ -17,7 +12,16 @@ import {
   Bookmark,
   Sun,
   Moon,
+  Sparkles,
 } from "lucide-react";
+import {
+  MinaretAdhanIcon,
+  RehalQuranIcon,
+  RuqyahShieldIcon,
+  HeartDropBloodIcon,
+  CairoRadioIcon,
+  RubElHizbIcon,
+} from "@/components/IslamicIcons";
 import { BrandLogo } from "@/components/BrandLogo";
 import { HomeExtras } from "@/components/HomeExtras";
 import { EmotionalCompanionCard } from "@/components/EmotionalCompanionCard";
@@ -38,17 +42,17 @@ const MODULES = [
     title: "المصحف الشريف والتفسير أوفلاين",
     description:
       "604 صفحة بالرسم العثماني مع التفسير الميسر لكل آية، وسور صوتية مدمجة للعمل بدون إنترنت.",
-    icon: BookOpen,
-    accent: "text-[#0B3B2E] dark:text-[#10B981] bg-[#0B3B2E]/10 dark:bg-[#10B981]/15",
+    icon: RehalQuranIcon,
+    accent: "text-[#0F5132] dark:text-[#10B981] bg-[#0F5132]/10 dark:bg-[#10B981]/15",
     badge: "أوفلاين 100%",
   },
   {
     href: "/library",
     title: "المكتبة الإسلامية",
     description:
-      "الأربعون النووية كاملة، أسماء الله الحسنى الـ 99 مع معانيها، وجوامع الدعاء المصنفة بدون إنترنت.",
+      "الأحاديث الصحيحة ومعانيها، الأربعون النووية، وأسماء الله الحسنى الـ 99 بدون إنترنت.",
     icon: Library,
-    accent: "text-[#C5A059] bg-[#C5A059]/15",
+    accent: "text-[#C59B27] bg-[#D4AF37]/15",
     badge: "موسوعة متكاملة",
   },
   {
@@ -56,7 +60,7 @@ const MODULES = [
     title: "بنك الدم الخيري",
     description:
       "شبكة متبرعي الدم مع فحص الأهلية الذكي (90 يوماً)، التوافق الطبي، وبطاقات الاستغاثة الفورية.",
-    icon: Droplet,
+    icon: HeartDropBloodIcon,
     accent: "text-[#B91C1C] dark:text-red-400 bg-[#B91C1C]/10",
     badge: "إنقاذ حياة",
   },
@@ -64,9 +68,9 @@ const MODULES = [
     href: "/prayer",
     title: "مواقيت الصلاة والأذان",
     description:
-      "مواقيت دقيقة، عداد تنازلي، بوصلة القبلة، و4 أصوات أذان مدمجة للعمل بدون إنترنت.",
-    icon: Clock,
-    accent: "text-[#0B3B2E] dark:text-[#10B981] bg-[#0B3B2E]/10 dark:bg-[#10B981]/15",
+      "مواقيت أم القرى والهيئة المصرية، بوصلة القبلة ثلاثية الأبعاد، وأذان الشيخ عادل كاتب.",
+    icon: MinaretAdhanIcon,
+    accent: "text-[#0F5132] dark:text-[#10B981] bg-[#0F5132]/10 dark:bg-[#10B981]/15",
     badge: "أذان أوفلاين",
   },
   {
@@ -74,17 +78,17 @@ const MODULES = [
     title: "الأذكار والمسبحة الإلكترونية",
     description:
       "أذكار الصباح والمساء والنوم وبعد الصلاة والرقية الشرعية مع عداد تسبيح تفاعلي.",
-    icon: Sparkles,
-    accent: "text-[#C5A059] bg-[#C5A059]/15",
+    icon: RubElHizbIcon,
+    accent: "text-[#C59B27] bg-[#D4AF37]/15",
     badge: "حصن المسلم",
   },
   {
     href: "/radio",
     title: "إذاعة القرآن الكريم",
     description:
-      "بث مباشر متواصل لإذاعة القرآن الكريم ودولة التلاوة مع مكتبة تضم 15 قارئاً.",
-    icon: Radio,
-    accent: "text-[#0B3B2E] dark:text-[#10B981] bg-[#0B3B2E]/10 dark:bg-[#10B981]/15",
+      "بث مباشر 24/7 لإذاعة القرآن الكريم من القاهرة بدون إعلانات مع مؤقت النوم.",
+    icon: CairoRadioIcon,
+    accent: "text-[#0F5132] dark:text-[#10B981] bg-[#0F5132]/10 dark:bg-[#10B981]/15",
     badge: "بث مباشر",
   },
 ];
@@ -202,7 +206,7 @@ export default function HomePage() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
-        className="rounded-3xl bg-white dark:bg-[#121E1A] border border-stone-200 dark:border-[#233830] islamic-pattern-bg p-5 shadow-sm space-y-5"
+        className="rounded-3xl bg-[#FAF6EE] dark:bg-slate-900 border border-[#D4AF37]/30 islamic-pattern-bg p-5 shadow-sm space-y-5"
       >
         <div className="space-y-3 text-center">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-[#0B4F3B]/10 dark:bg-[#1A2E27] text-[#0B4F3B] dark:text-[#6EE7B7] px-3 py-1 text-[11px] font-bold">
@@ -218,7 +222,7 @@ export default function HomePage() {
             المصحف الشريف بالتفسير الميسر أوفلاين، المكتبة الإسلامية، مواقيت الصلاة والقبلة، وبنك الدم الخيري.
           </p>
 
-          <div className="rounded-2xl bg-[#0B4F3B] text-white p-4 space-y-2 text-right border border-[#C8A951]/40">
+          <div className="rounded-2xl bg-[#0B3B24] text-white p-4 space-y-2 text-right border border-[#D4AF37]/40 shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <div className="space-y-0.5">
                 <p className="text-[11px] text-[#FDE68A] font-bold">
@@ -322,12 +326,12 @@ export default function HomePage() {
 
             <Link
               href="/ruqyah"
-              className="col-span-2 rounded-2xl bg-[#0B4F3B]/10 dark:bg-[#1A2E27] border border-[#0B4F3B]/30 dark:border-[#10B981]/30 p-3 flex items-center justify-between gap-2.5"
+              className="col-span-2 rounded-2xl bg-[#0F5132]/10 dark:bg-slate-900 border border-[#D4AF37]/40 p-3 flex items-center justify-between gap-2.5 shadow-sm"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <ShieldCheck className="w-5 h-5 text-[#0B4F3B] dark:text-[#10B981] shrink-0" strokeWidth={1.5} />
+                <RuqyahShieldIcon className="w-5 h-5 text-[#0F5132] dark:text-[#10B981] shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#0B4F3B] dark:text-[#6EE7B7] truncate">
+                  <p className="text-xs font-extrabold text-[#0F5132] dark:text-[#6EE7B7] truncate">
                     الرقية الشرعية الكاملة (صوت ونص أوفلاين)
                   </p>
                   <p className="text-[10px] text-stone-600 dark:text-stone-300 truncate">
@@ -335,23 +339,23 @@ export default function HomePage() {
                   </p>
                 </div>
               </div>
-              <ArrowLeft className="w-4 h-4 text-[#0B4F3B] dark:text-[#10B981] shrink-0" />
+              <ArrowLeft className="w-4 h-4 text-[#0F5132] dark:text-[#10B981] shrink-0" />
             </Link>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             <Link
               href="/quran"
-              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0B4F3B] dark:bg-[#10B981] text-white dark:text-[#090F0D] font-bold px-4 min-h-[44px] text-xs sm:text-sm"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0F5132] dark:bg-[#10B981] text-white dark:text-[#090F0D] font-bold px-4 min-h-[44px] text-xs sm:text-sm border border-[#D4AF37]/40"
             >
-              <BookOpen className="w-4 h-4" strokeWidth={1.5} />
+              <RehalQuranIcon className="w-4 h-4" />
               <span>المصحف</span>
             </Link>
             <Link
               href="/blood"
               className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B91C1C] text-white font-bold px-4 min-h-[44px] text-xs sm:text-sm"
             >
-              <Droplet className="w-4 h-4" strokeWidth={1.5} />
+              <HeartDropBloodIcon className="w-4 h-4" />
               <span>بنك الدم (أثر الخير)</span>
             </Link>
           </div>
@@ -397,7 +401,7 @@ export default function HomePage() {
               >
                 <Link
                   href={mod.href}
-                  className="group block h-full rounded-2xl bg-white dark:bg-[#0F211C] border border-stone-200 dark:border-[#1E3A32] hover:border-[#0B3B2E]/40 dark:hover:border-[#10B981]/50 p-5 transition-all hover:shadow-md"
+                  className="group block h-full rounded-2xl bg-[#FAF6EE] dark:bg-slate-900 border border-[#D4AF37]/30 hover:border-[#0F5132]/50 dark:hover:border-[#D4AF37]/60 p-4 sm:p-5 transition-all shadow-sm hover:shadow-md"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className={`p-2.5 rounded-xl ${mod.accent}`}>
